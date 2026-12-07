@@ -186,6 +186,65 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [state.chats, state.activeChatId]
   );
 
+  const actions = useMemo(
+    () => ({
+      createNewChat: (title: string) => dispatch({ type: 'NEW_CHAT', title }),
+      selectChat: (chatId: string) => dispatch({ type: 'SELECT_CHAT', chatId }),
+      deleteChat: (chatId: string) => dispatch({ type: 'DELETE_CHAT', chatId }),
+      updateActiveChat: (updater: (chat: ChatSession) => ChatSession) =>
+        dispatch({ type: 'UPDATE_ACTIVE_CHAT', updater }),
+      sendChatMessage: (
+        content: string,
+        attachments: ChatAttachment[],
+        compiledPrompt: string
+      ) =>
+        dispatch({
+          type: 'SEND_CHAT_MESSAGE',
+          content,
+          attachments,
+          compiledPrompt,
+        }),
+      submitChatAssistantReply: (userMessageId: string, replyText: string) =>
+        dispatch({ type: 'SUBMIT_CHAT_REPLY', userMessageId, replyText }),
+      createProject: (project: ProjectWorkspace) =>
+        dispatch({ type: 'CREATE_PROJECT', project }),
+      selectProject: (projectId: string) =>
+        dispatch({ type: 'SELECT_PROJECT', projectId }),
+      deleteProject: (projectId: string) =>
+        dispatch({ type: 'DELETE_PROJECT', projectId }),
+      updateActiveProject: (updates: Partial<ProjectWorkspace>) =>
+        dispatch({ type: 'UPDATE_ACTIVE_PROJECT', updates }),
+      appendProjectArtifact: (
+        projectId: string,
+        title: string,
+        content: string
+      ) =>
+        dispatch({
+          type: 'APPEND_PROJECT_ARTIFACT',
+          projectId,
+          title,
+          content,
+        }),
+      toggleSkill: (skillId: string) => dispatch({ type: 'TOGGLE_SKILL', skillId }),
+      addSkill: (skill: WorkspaceSkill) => dispatch({ type: 'ADD_SKILL', skill }),
+      deleteSkill: (skillId: string) => dispatch({ type: 'DELETE_SKILL', skillId }),
+      updateConnector: (
+        connectorId: string,
+        updates: Partial<WorkspaceConnector>
+      ) => dispatch({ type: 'UPDATE_CONNECTOR', connectorId, updates }),
+      addCustomConnector: (connector: WorkspaceConnector) =>
+        dispatch({ type: 'ADD_CONNECTOR', connector }),
+      deleteConnector: (connectorId: string) =>
+        dispatch({ type: 'DELETE_CONNECTOR', connectorId }),
+      updatePlan: (providerId: ProviderId, updates: Partial<SubscribedPlan>) =>
+        dispatch({ type: 'UPDATE_PLAN', providerId, updates }),
+      upsertRun: (run: HarnessRun) => dispatch({ type: 'UPSERT_RUN', run }),
+      selectTraceRun: (runId: string | null) =>
+        dispatch({ type: 'SELECT_TRACE_RUN', runId }),
+    }),
+    []
+  );
+
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       ...state,
@@ -194,50 +253,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       storageWarning,
       dismissStorageWarning,
       dispatch,
-      createNewChat: (title) => dispatch({ type: 'NEW_CHAT', title }),
-      selectChat: (chatId) => dispatch({ type: 'SELECT_CHAT', chatId }),
-      deleteChat: (chatId) => dispatch({ type: 'DELETE_CHAT', chatId }),
-      updateActiveChat: (updater) =>
-        dispatch({ type: 'UPDATE_ACTIVE_CHAT', updater }),
-      sendChatMessage: (content, attachments, compiledPrompt) =>
-        dispatch({
-          type: 'SEND_CHAT_MESSAGE',
-          content,
-          attachments,
-          compiledPrompt,
-        }),
-      submitChatAssistantReply: (userMessageId, replyText) =>
-        dispatch({ type: 'SUBMIT_CHAT_REPLY', userMessageId, replyText }),
-      createProject: (project) => dispatch({ type: 'CREATE_PROJECT', project }),
-      selectProject: (projectId) =>
-        dispatch({ type: 'SELECT_PROJECT', projectId }),
-      deleteProject: (projectId) =>
-        dispatch({ type: 'DELETE_PROJECT', projectId }),
-      updateActiveProject: (updates) =>
-        dispatch({ type: 'UPDATE_ACTIVE_PROJECT', updates }),
-      appendProjectArtifact: (projectId, title, content) =>
-        dispatch({
-          type: 'APPEND_PROJECT_ARTIFACT',
-          projectId,
-          title,
-          content,
-        }),
-      toggleSkill: (skillId) => dispatch({ type: 'TOGGLE_SKILL', skillId }),
-      addSkill: (skill) => dispatch({ type: 'ADD_SKILL', skill }),
-      deleteSkill: (skillId) => dispatch({ type: 'DELETE_SKILL', skillId }),
-      updateConnector: (connectorId, updates) =>
-        dispatch({ type: 'UPDATE_CONNECTOR', connectorId, updates }),
-      addCustomConnector: (connector) =>
-        dispatch({ type: 'ADD_CONNECTOR', connector }),
-      deleteConnector: (connectorId) =>
-        dispatch({ type: 'DELETE_CONNECTOR', connectorId }),
-      updatePlan: (providerId, updates) =>
-        dispatch({ type: 'UPDATE_PLAN', providerId, updates }),
-      upsertRun: (run) => dispatch({ type: 'UPSERT_RUN', run }),
-      selectTraceRun: (runId) =>
-        dispatch({ type: 'SELECT_TRACE_RUN', runId }),
+      ...actions,
     }),
-    [state, activeProject, activeChat, storageWarning, dismissStorageWarning]
+    [state, activeProject, activeChat, storageWarning, dismissStorageWarning, actions]
   );
 
   return (

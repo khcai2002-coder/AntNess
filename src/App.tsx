@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Menu, Plus, Square, Terminal, X } from 'lucide-react';
 import {
   buildExecutionPlan,
@@ -10,6 +10,10 @@ import {
   validateHarnessBeforeRun,
 } from './lib/harnessEngine';
 import { detectAutomationStatus } from './lib/automationBridge';
+import {
+  computeNextPollDelayMs,
+  hasActiveAutomationTransport,
+} from './lib/automationPolling';
 import { createId } from './lib/id';
 import {
   STORAGE_KEYS,
@@ -32,15 +36,32 @@ import type {
 import { SidebarNav } from './components/SidebarNav';
 import { ChatWorkspace } from './components/ChatWorkspace';
 import { ProjectWorkspaceView } from './components/ProjectWorkspaceView';
-import { NewProjectModal } from './components/NewProjectModal';
-import { SkillsView } from './components/SkillsView';
-import { ConnectorsView } from './components/ConnectorsView';
-import { SubscribedPlansView } from './components/SubscribedPlansView';
-import { RunTracesView } from './components/RunTracesView';
-import { ExportManifestModal } from './components/ExportManifestModal';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { useLanguage } from './lib/LanguageContext';
 import { useWorkspaceText } from './lib/workspaceI18n';
+
+const NewProjectModal = lazy(() =>
+  import('./components/NewProjectModal').then((m) => ({ default: m.NewProjectModal }))
+);
+const SkillsView = lazy(() =>
+  import('./components/SkillsView').then((m) => ({ default: m.SkillsView }))
+);
+const ConnectorsView = lazy(() =>
+  import('./components/ConnectorsView').then((m) => ({ default: m.ConnectorsView }))
+);
+const SubscribedPlansView = lazy(() =>
+  import('./components/SubscribedPlansView').then((m) => ({
+    default: m.SubscribedPlansView,
+  }))
+);
+const RunTracesView = lazy(() =>
+  import('./components/RunTracesView').then((m) => ({ default: m.RunTracesView }))
+);
+const ExportManifestModal = lazy(() =>
+  import('./components/ExportManifestModal').then((m) => ({
+    default: m.ExportManifestModal,
+  }))
+);
 
 export default function App() {
   const { t, replyLanguageDirective } = useLanguage();
@@ -102,6 +123,7 @@ export default function App() {
   const [activeRun, setActiveRun] = useState<HarnessRun | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const consecutiveIdlePollsRef = useRef(0);
 
   const activeProjectContext = useMemo(
     () => buildProjectExecutionContext(activeProject, skills, connectors),
@@ -119,6 +141,9 @@ export default function App() {
         const snap = await detectAutomationStatus(preferredChannel, {
           includeLocalDaemon,
         });
+        consecutiveIdlePollsRef.current = hasActiveAutomationTransport(snap)
+          ? 0
+          : consecutiveIdlePollsRef.current + 1;
         setAutomationStatus(snap);
         setBridgeHealth({
           reachable: snap.localDaemonReachable || snap.localServerCliReachable,
@@ -137,13 +162,57 @@ export default function App() {
     [preferredChannel]
   );
 
-  // Automatically detect Host Server CLI + Chrome Extension status on mount and every 12s
+  // Visibility-aware + exponential backoff polling (12s active, up to 48s when idle, paused when hidden)
   useEffect(() => {
-    void checkLocalBridge(false);
-    const interval = window.setInterval(() => {
-      void checkLocalBridge(false);
-    }, 12000);
-    return () => window.clearInterval(interval);
+    let timerId: number | null = null;
+    let disposed = false;
+
+    const scheduleNext = () => {
+      if (disposed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      const delay = computeNextPollDelayMs({
+        consecutiveIdleCount: consecutiveIdlePollsRef.current,
+      });
+      timerId = window.setTimeout(() => {
+        void runCycle();
+      }, delay);
+    };
+
+    const runCycle = async () => {
+      if (disposed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      await checkLocalBridge(false);
+      scheduleNext();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+      } else {
+        consecutiveIdlePollsRef.current = 0;
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        void runCycle();
+      }
+    };
+
+    consecutiveIdlePollsRef.current = 0;
+    void runCycle();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      disposed = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [checkLocalBridge]);
 
   const autoReadyProviderCount = useMemo(() => {
@@ -153,46 +222,83 @@ export default function App() {
     ).length;
   }, [automationStatus]);
 
+  const openBridgeModal = useCallback(() => {
+    consecutiveIdlePollsRef.current = 0;
+    setBridgeModalOpen(true);
+  }, []);
+
+  const closeBridgeModal = useCallback(() => {
+    setBridgeModalOpen(false);
+  }, []);
+
+  const openNewProjectModal = useCallback(() => {
+    setNewProjectModalOpen(true);
+  }, []);
+
+  const closeNewProjectModal = useCallback(() => {
+    setNewProjectModalOpen(false);
+  }, []);
+
+  const closeMobileMenu = useCallback(() => {
+    setMobileMenuOpen(false);
+  }, []);
+
+  const navigateToPlans = useCallback(() => {
+    setActiveTab('plans');
+  }, []);
+
   // --- Chat Handlers ---
-  const handleNewChat = () => {
+  const handleNewChat = useCallback(() => {
     createNewChat(wt('newChat'));
     setActiveTab('chat');
-  };
+  }, [createNewChat, wt]);
 
-  const handleSelectChat = (chatId: string) => {
-    selectChat(chatId);
-    setActiveTab('chat');
-  };
+  const handleSelectChat = useCallback(
+    (chatId: string) => {
+      selectChat(chatId);
+      setActiveTab('chat');
+    },
+    [selectChat]
+  );
 
-  const handleSendChatMessage = (
-    content: string,
-    attachments: ChatAttachment[],
-    compiledPrompt: string
-  ) => {
-    sendChatMessage(content, attachments, compiledPrompt);
-  };
+  const handleSendChatMessage = useCallback(
+    (
+      content: string,
+      attachments: ChatAttachment[],
+      compiledPrompt: string
+    ) => {
+      sendChatMessage(content, attachments, compiledPrompt);
+    },
+    [sendChatMessage]
+  );
 
-  const handleSubmitChatAssistantReply = (
-    userMessageId: string,
-    replyText: string
-  ) => {
-    submitChatAssistantReply(userMessageId, replyText);
-  };
+  const handleSubmitChatAssistantReply = useCallback(
+    (userMessageId: string, replyText: string) => {
+      submitChatAssistantReply(userMessageId, replyText);
+    },
+    [submitChatAssistantReply]
+  );
 
   // --- Project Handlers ---
-  const handleCreateProject = (project: ProjectWorkspace) => {
-    createProject(project);
-    setActiveTab('project');
-    setActiveRun(null);
-    setIsRunning(false);
-    setValidationErrors([]);
-  };
+  const handleCreateProject = useCallback(
+    (project: ProjectWorkspace) => {
+      createProject(project);
+      setActiveTab('project');
+      setActiveRun(null);
+      setIsRunning(false);
+      setValidationErrors([]);
+    },
+    [createProject]
+  );
 
-  const handleSelectProject = (projectId: string) => {
-    selectProject(projectId);
-    setActiveTab('project');
-    setValidationErrors([]);
-  };
+  const handleSelectProject = useCallback(
+    (projectId: string) => {
+      selectProject(projectId);
+      setActiveTab('project');
+      setValidationErrors([]);
+    },
+    [selectProject]
+  );
 
   const handleSelectProjectTask = (projectId: string, taskId: string) => {
     selectProject(projectId);
@@ -407,19 +513,46 @@ export default function App() {
     await handleRunViaLocalCliBridge();
   };
 
-  const manifestJson = useMemo(
-    () =>
-      buildSubscriptionManifest(
-        plans,
-        activeProjectContext.preset,
-        activeProjectContext.contextDocs,
-        activeProject.brief,
-        { replyLanguageDirective }
-      ),
-    [plans, activeProjectContext, activeProject.brief, replyLanguageDirective]
+  const handleChangeExecutionMode = useCallback(
+    (mode: ExecutionMode) => {
+      setExecutionMode(mode);
+      setValidationErrors([]);
+      if (mode === 'local_cli' && !bridgeHealth) {
+        void checkLocalBridge();
+      }
+    },
+    [bridgeHealth, checkLocalBridge]
   );
 
-  const runnerScript = useMemo(() => buildLocalRunnerScript(), []);
+  const handleRedetectAutomation = useCallback(
+    (includeDaemon = false) => {
+      consecutiveIdlePollsRef.current = 0;
+      void checkLocalBridge(includeDaemon);
+    },
+    [checkLocalBridge]
+  );
+
+  const manifestJson = useMemo(() => {
+    if (!bridgeModalOpen) return '';
+    return buildSubscriptionManifest(
+      plans,
+      activeProjectContext.preset,
+      activeProjectContext.contextDocs,
+      activeProject.brief,
+      { replyLanguageDirective }
+    );
+  }, [
+    bridgeModalOpen,
+    plans,
+    activeProjectContext,
+    activeProject.brief,
+    replyLanguageDirective,
+  ]);
+
+  const runnerScript = useMemo(
+    () => (bridgeModalOpen ? buildLocalRunnerScript() : ''),
+    [bridgeModalOpen]
+  );
 
   const currentTabBreadcrumb = useMemo(() => {
     switch (activeTab) {
@@ -446,6 +579,12 @@ export default function App() {
     [runs, activeProject.id]
   );
 
+  const lazyFallback = (
+    <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-400">
+      Loading view…
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex">
       <SidebarNav
@@ -463,7 +602,7 @@ export default function App() {
             ? selectedTaskRequest.taskId
             : null
         }
-        onOpenNewProjectModal={() => setNewProjectModalOpen(true)}
+        onOpenNewProjectModal={openNewProjectModal}
         onSelectProject={handleSelectProject}
         onSelectProjectTask={handleSelectProjectTask}
         onDeleteProject={deleteProject}
@@ -472,7 +611,7 @@ export default function App() {
         plans={plans}
         runCount={runs.length}
         mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
+        onCloseMobile={closeMobileMenu}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -507,7 +646,7 @@ export default function App() {
             <button
               type="button"
               data-testid="header-auto-bridge-btn"
-              onClick={() => setBridgeModalOpen(true)}
+              onClick={openBridgeModal}
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                 autoReadyProviderCount > 0
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/70'
@@ -606,7 +745,7 @@ export default function App() {
                 onSubmitAssistantReply={handleSubmitChatAssistantReply}
                 automationStatus={automationStatus}
                 preferredChannel={preferredChannel}
-                onOpenBridgeModal={() => setBridgeModalOpen(true)}
+                onOpenBridgeModal={openBridgeModal}
               />
             ) : (
               <div className="py-20 text-center space-y-3">
@@ -635,25 +774,19 @@ export default function App() {
               }
               isRunning={isRunning && activeRun?.projectId === activeProject.id}
               executionMode={executionMode}
-              onChangeExecutionMode={(mode) => {
-                setExecutionMode(mode);
-                setValidationErrors([]);
-                if (mode === 'local_cli' && !bridgeHealth) {
-                  void checkLocalBridge();
-                }
-              }}
+              onChangeExecutionMode={handleChangeExecutionMode}
               bridgeHealth={bridgeHealth}
               automationStatus={automationStatus}
               preferredChannel={preferredChannel}
               onCheckLocalBridge={checkLocalBridge}
-              onOpenBridgeModal={() => setBridgeModalOpen(true)}
+              onOpenBridgeModal={openBridgeModal}
               validationErrors={validationErrors}
               onUpdateProject={updateActiveProject}
               onStartProjectRelay={() => void handleStartProjectRelay()}
               onStopHarness={handleStopHarness}
               onSubmitRelayStep={handleSubmitRelayStep}
               onImportRun={upsertRun}
-              onNavigatePlans={() => setActiveTab('plans')}
+              onNavigatePlans={navigateToPlans}
               externalFocusedTaskId={
                 selectedTaskRequest?.projectId === activeProject.id
                   ? selectedTaskRequest.taskId
@@ -668,68 +801,82 @@ export default function App() {
           )}
 
           {activeTab === 'skills' && (
-            <SkillsView
-              skills={skills}
-              onToggleSkill={toggleSkill}
-              onAddSkill={addSkill}
-              onDeleteSkill={deleteSkill}
-            />
+            <Suspense fallback={lazyFallback}>
+              <SkillsView
+                skills={skills}
+                onToggleSkill={toggleSkill}
+                onAddSkill={addSkill}
+                onDeleteSkill={deleteSkill}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'connectors' && (
-            <ConnectorsView
-              connectors={connectors}
-              onUpdateConnector={updateConnector}
-              onAddCustomConnector={addCustomConnector}
-              onDeleteConnector={deleteConnector}
-            />
+            <Suspense fallback={lazyFallback}>
+              <ConnectorsView
+                connectors={connectors}
+                onUpdateConnector={updateConnector}
+                onAddCustomConnector={addCustomConnector}
+                onDeleteConnector={deleteConnector}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'plans' && (
-            <SubscribedPlansView
-              plans={plans}
-              bridgeHealth={bridgeHealth}
-              onUpdatePlan={updatePlan}
-              onCheckLocalBridge={checkLocalBridge}
-              onOpenBridgeModal={() => setBridgeModalOpen(true)}
-            />
+            <Suspense fallback={lazyFallback}>
+              <SubscribedPlansView
+                plans={plans}
+                bridgeHealth={bridgeHealth}
+                onUpdatePlan={updatePlan}
+                onCheckLocalBridge={checkLocalBridge}
+                onOpenBridgeModal={openBridgeModal}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'traces' && (
-            <RunTracesView
-              runs={runs}
-              selectedRunId={selectedTraceRunId}
-              onSelectRun={selectTraceRun}
-              onImportRun={upsertRun}
-            />
+            <Suspense fallback={lazyFallback}>
+              <RunTracesView
+                runs={runs}
+                selectedRunId={selectedTraceRunId}
+                onSelectRun={selectTraceRun}
+                onImportRun={upsertRun}
+              />
+            </Suspense>
           )}
         </main>
       </div>
 
-      <NewProjectModal
-        open={newProjectModalOpen}
-        onClose={() => setNewProjectModalOpen(false)}
-        plans={plans}
-        skills={skills}
-        connectors={connectors}
-        onCreateProject={handleCreateProject}
-      />
+      {newProjectModalOpen && (
+        <Suspense fallback={null}>
+          <NewProjectModal
+            open={newProjectModalOpen}
+            onClose={closeNewProjectModal}
+            plans={plans}
+            skills={skills}
+            connectors={connectors}
+            onCreateProject={handleCreateProject}
+          />
+        </Suspense>
+      )}
 
-      <ExportManifestModal
-        open={bridgeModalOpen}
-        onClose={() => setBridgeModalOpen(false)}
-        manifestJson={manifestJson}
-        runnerScript={runnerScript}
-        presetName={activeProject.name}
-        plans={plans}
-        automationStatus={automationStatus}
-        checkingAutomation={checkingAutomation}
-        preferredChannel={preferredChannel}
-        onChangePreferredChannel={setPreferredChannel}
-        onRedetectAutomation={(includeDaemon = false) =>
-          void checkLocalBridge(includeDaemon)
-        }
-      />
+      {bridgeModalOpen && (
+        <Suspense fallback={null}>
+          <ExportManifestModal
+            open={bridgeModalOpen}
+            onClose={closeBridgeModal}
+            manifestJson={manifestJson}
+            runnerScript={runnerScript}
+            presetName={activeProject.name}
+            plans={plans}
+            automationStatus={automationStatus}
+            checkingAutomation={checkingAutomation}
+            preferredChannel={preferredChannel}
+            onChangePreferredChannel={setPreferredChannel}
+            onRedetectAutomation={handleRedetectAutomation}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

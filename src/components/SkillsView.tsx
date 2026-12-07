@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -32,7 +32,7 @@ interface SkillsViewProps {
 
 type SkillFilter = 'all' | 'enabled' | 'github' | 'ai_created';
 
-export function SkillsView({
+export const SkillsView = memo(function SkillsView({
   skills,
   onToggleSkill,
   onAddSkill,
@@ -744,4 +744,4 @@ export function SkillsView({
       )}
     </div>
   );
-}
+});

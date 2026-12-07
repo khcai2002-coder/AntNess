@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -42,9 +42,14 @@ import type {
 } from '../types/harness';
 import { ReviewBoardWorkspace } from './ReviewBoardWorkspace';
 import { WorkflowStatusBadge } from './WorkflowStatusBadge';
-import { HarnessStudio } from './HarnessStudio';
 import { MarkdownOutput } from './MarkdownOutput';
-import { RunTracesView } from './RunTracesView';
+
+const HarnessStudio = lazy(() =>
+  import('./HarnessStudio').then((m) => ({ default: m.HarnessStudio }))
+);
+const RunTracesView = lazy(() =>
+  import('./RunTracesView').then((m) => ({ default: m.RunTracesView }))
+);
 
 interface ProjectWorkspaceViewProps {
   project: ProjectWorkspace;
@@ -72,7 +77,7 @@ interface ProjectWorkspaceViewProps {
   externalFocusNonce?: number;
 }
 
-export function ProjectWorkspaceView({
+export const ProjectWorkspaceView = memo(function ProjectWorkspaceView({
   project,
   plans,
   skills,
@@ -456,42 +461,50 @@ export function ProjectWorkspaceView({
       {subTab === 'workflow' && (
         <div className="space-y-6">
           {/* Interactive Workflow Mindmap + Embedded Roster/Inspector + Subscription Relay Workbench */}
-          <HarnessStudio
-            preset={preset}
-            plans={plans}
-            contextDocs={contextDocs}
-            prompt={project.brief}
-            onChangePrompt={(val) => onUpdateProject({ brief: val })}
-            sharedInstructions={project.sharedInstructions}
-            onChangeSharedInstructions={(val) =>
-              onUpdateProject({ sharedInstructions: val })
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-400">
+                Loading workflow studio…
+              </div>
             }
-            executionMode={executionMode}
-            onChangeExecutionMode={onChangeExecutionMode}
-            bridgeHealth={bridgeHealth}
-            onCheckLocalBridge={onCheckLocalBridge}
-            onOpenBridgeModal={onOpenBridgeModal}
-            onUpdatePreset={(updates) => {
-              const mapped: Partial<ProjectWorkspace> = {};
-              if (updates.topology) mapped.topology = updates.topology;
-              if (updates.maxRounds !== undefined)
-                mapped.maxRounds = updates.maxRounds;
-              if (updates.name) mapped.name = updates.name;
-              onUpdateProject(mapped);
-            }}
-            onAddAgent={handleAddAgent}
-            onUpdateAgent={handleUpdateAgent}
-            onDeleteAgent={handleDeleteAgent}
-            onMoveAgent={handleMoveAgent}
-            onStartHarness={onStartProjectRelay}
-            onStopHarness={onStopHarness}
-            onSubmitRelayStep={onSubmitRelayStep}
-            isRunning={isRunning}
-            activeRun={activeRun}
-            validationErrors={validationErrors}
-            onNavigateContext={() => setSubTab('knowledge')}
-            onNavigatePlans={onNavigatePlans}
-          />
+          >
+            <HarnessStudio
+              preset={preset}
+              plans={plans}
+              contextDocs={contextDocs}
+              prompt={project.brief}
+              onChangePrompt={(val) => onUpdateProject({ brief: val })}
+              sharedInstructions={project.sharedInstructions}
+              onChangeSharedInstructions={(val) =>
+                onUpdateProject({ sharedInstructions: val })
+              }
+              executionMode={executionMode}
+              onChangeExecutionMode={onChangeExecutionMode}
+              bridgeHealth={bridgeHealth}
+              onCheckLocalBridge={onCheckLocalBridge}
+              onOpenBridgeModal={onOpenBridgeModal}
+              onUpdatePreset={(updates) => {
+                const mapped: Partial<ProjectWorkspace> = {};
+                if (updates.topology) mapped.topology = updates.topology;
+                if (updates.maxRounds !== undefined)
+                  mapped.maxRounds = updates.maxRounds;
+                if (updates.name) mapped.name = updates.name;
+                onUpdateProject(mapped);
+              }}
+              onAddAgent={handleAddAgent}
+              onUpdateAgent={handleUpdateAgent}
+              onDeleteAgent={handleDeleteAgent}
+              onMoveAgent={handleMoveAgent}
+              onStartHarness={onStartProjectRelay}
+              onStopHarness={onStopHarness}
+              onSubmitRelayStep={onSubmitRelayStep}
+              isRunning={isRunning}
+              activeRun={activeRun}
+              validationErrors={validationErrors}
+              onNavigateContext={() => setSubTab('knowledge')}
+              onNavigatePlans={onNavigatePlans}
+            />
+          </Suspense>
 
           {/* Shared Project Instructions (Claude Project Beta Style) */}
           <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
@@ -835,13 +848,21 @@ export function ProjectWorkspaceView({
 
       {/* SUB-TAB 4: Project Run History */}
       {subTab === 'history' && (
-        <RunTracesView
-          runs={projectRuns}
-          selectedRunId={selectedTraceRunId ?? projectRuns[0]?.id ?? null}
-          onSelectRun={setSelectedTraceRunId}
-          onImportRun={onImportRun}
-        />
+        <Suspense
+          fallback={
+            <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-400">
+              Loading run history…
+            </div>
+          }
+        >
+          <RunTracesView
+            runs={projectRuns}
+            selectedRunId={selectedTraceRunId ?? projectRuns[0]?.id ?? null}
+            onSelectRun={setSelectedTraceRunId}
+            onImportRun={onImportRun}
+          />
+        </Suspense>
       )}
     </div>
   );
-}
+});

@@ -584,7 +584,7 @@ export const SEEDED_RUN_HISTORY: HarnessRun[] = [
         durationMs: 44000,
         estimatedTokens: 210,
         output:
-          'Supporting both modes inside one harness gives the best ergonomics: start immediately with one-click Web Tab Relay packets, then drop `tandem-runner.mjs --serve` on localhost when you want hands-free multi-CLI automation.',
+          'Supporting both modes inside one harness gives the best ergonomics: start immediately with one-click Web Tab Relay packets, then drop `antness-runner.mjs --serve` on localhost when you want hands-free multi-CLI automation.',
       },
       {
         stepId: 'seed-02-s3',
@@ -604,10 +604,10 @@ export const SEEDED_RUN_HISTORY: HarnessRun[] = [
         durationMs: 44000,
         estimatedTokens: 240,
         output:
-          '### Unanimous Consensus\nShip both **Web Tab Relay** (zero-setup paste-and-handoff across Claude.ai, ChatGPT.com, Gemini, and Perplexity) and a **Local Subscription CLI Bridge** (`tandem-runner.mjs`) that automates signed-in OAuth CLIs without requiring API keys.',
+          '### Unanimous Consensus\nShip both **Web Tab Relay** (zero-setup paste-and-handoff across Claude.ai, ChatGPT.com, Gemini, and Perplexity) and a **Local Subscription CLI Bridge** (`antness-runner.mjs`) that automates signed-in OAuth CLIs without requiring API keys.',
       },
     ],
     finalOutput:
-      '### Unanimous Consensus\nShip both **Web Tab Relay** (zero-setup paste-and-handoff across Claude.ai, ChatGPT.com, Gemini, and Perplexity) and a **Local Subscription CLI Bridge** (`tandem-runner.mjs`) that automates signed-in OAuth CLIs without requiring API keys.',
+      '### Unanimous Consensus\nShip both **Web Tab Relay** (zero-setup paste-and-handoff across Claude.ai, ChatGPT.com, Gemini, and Perplexity) and a **Local Subscription CLI Bridge** (`antness-runner.mjs`) that automates signed-in OAuth CLIs without requiring API keys.',
   },
 ];

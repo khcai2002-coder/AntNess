@@ -22,7 +22,7 @@ export const VALID_LOCALES = new Set<LocaleCode>(LOCALE_OPTIONS.map((o) => o.cod
 
 const EN_MESSAGES = {
   // Brand & Shell
-  appName: 'Tandem Harness',
+  appName: 'AntNess',
   workspacePersonal: 'Personal',
   personalWorkspace: 'Personal Workspace',
   openNavMenu: 'Open navigation menu',
@@ -91,7 +91,7 @@ const EN_MESSAGES = {
   bridgeConnectedDesc:
     'Your signed-in local CLIs (claude, codex, gemini, gh, ollama) will run automatically with zero API bills.',
   bridgeDisconnectedDesc:
-    'Start node tandem-runner.mjs --serve on your computer, or switch to Web Tab Relay to run immediately in browser tabs.',
+    'Start node antness-runner.mjs --serve on your computer, or switch to Web Tab Relay to run immediately in browser tabs.',
   recheckBridge: 'Re-check Bridge',
   getRunnerBtn: 'Get Runner (.mjs)',
   loadTemplateBrief: 'Load Template Brief',
@@ -163,9 +163,9 @@ const EN_MESSAGES = {
   getLocalCliRunner: 'Get Local CLI Runner',
   twoWaysTitle: 'Two Zero-API Ways to Run Your Subscriptions Together',
   twoWaysBodyWeb:
-    '1. Web Tab Relay works immediately in your browser — Tandem compiles each AI handoff prompt for you to paste into Claude.ai, ChatGPT.com, Gemini, or Perplexity and feeds answers cleanly to the next stage.',
+    '1. Web Tab Relay works immediately in your browser — AntNess compiles each AI handoff prompt for you to paste into Claude.ai, ChatGPT.com, Gemini, or Perplexity and feeds answers cleanly to the next stage.',
   twoWaysBodyCli:
-    '2. Local CLI Bridge (node tandem-runner.mjs --serve) runs on your own computer to automate your signed-in claude, codex, gemini, or ollama CLIs hands-free.',
+    '2. Local CLI Bridge (node antness-runner.mjs --serve) runs on your own computer to automate your signed-in claude, codex, gemini, or ollama CLIs hands-free.',
   bridgeDetectedLine: 'Local CLI bridge detected on 127.0.0.1:4177',
   bridgeNotRunningLine: 'Local CLI bridge not running (Web Tab Relay works without it)',
   checkedAt: 'checked {time}',
@@ -261,11 +261,11 @@ const EN_MESSAGES = {
   bridgeModalSubtitle:
     'Run your logged-in personal subscription CLIs (Claude Code, Codex, Gemini CLI, Copilot, Ollama) on your own machine with zero API keys.',
   closeDialog: 'Close local CLI bridge dialog',
-  tabLocalRunner: 'Local Runner (tandem-runner.mjs)',
+  tabLocalRunner: 'Local Runner (antness-runner.mjs)',
   tabHarnessManifest: 'Harness Manifest (JSON)',
   quickStartPrefix: 'Quick start on your computer:',
   quickStartBody:
-    'Download tandem-runner.mjs, sign in once with your subscription CLI (claude login, codex login, or gemini auth login), then start node tandem-runner.mjs --serve to connect 127.0.0.1:4177 directly to this browser.',
+    'Download antness-runner.mjs, sign in once with your subscription CLI (claude login, codex login, or gemini auth login), then start node antness-runner.mjs --serve to connect 127.0.0.1:4177 directly to this browser.',
   bridgeModalFooterNote: 'Personal local use only · Binds strictly to 127.0.0.1 · Zero API keys required',
   copy: 'Copy',
   downloadRunnerBtn: 'Download Runner (.mjs)',
@@ -279,7 +279,7 @@ const EN_MESSAGES = {
   errCouncilMin: 'Parallel Council requires at least 2 enabled agents.',
   errRouterMin: 'Router & Specialists requires a router agent plus at least 1 specialist.',
   errBridgeUnreachable:
-    'Could not connect to your Local CLI Bridge on 127.0.0.1:4177. Download tandem-runner.mjs and run "node tandem-runner.mjs --serve" on your computer, or switch to Web Tab Relay to run right in your browser.',
+    'Could not connect to your Local CLI Bridge on 127.0.0.1:4177. Download antness-runner.mjs and run "node antness-runner.mjs --serve" on your computer, or switch to Web Tab Relay to run right in your browser.',
 
   // Live AI Activity Visual Monitor
   activityBoardTitle: 'Live AI Activity',
@@ -383,7 +383,7 @@ export type TranslationKey = keyof typeof EN_MESSAGES;
 export type TranslationDict = Record<TranslationKey, string>;
 
 const ZH_CN_MESSAGES: TranslationDict = {
-  appName: 'Tandem Harness',
+  appName: 'AntNess',
   workspacePersonal: '个人',
   personalWorkspace: '个人工作区',
   openNavMenu: '打开导航菜单',
@@ -446,7 +446,7 @@ const ZH_CN_MESSAGES: TranslationDict = {
   bridgeConnectedTitle: '本地订阅 CLI 桥接已连接 (127.0.0.1:4177)',
   bridgeDisconnectedTitle: '未检测到本地订阅 CLI 桥接',
   bridgeConnectedDesc: '已登录的本地 CLI（claude、codex、gemini、gh、ollama）将自动运行，零 API 费用。',
-  bridgeDisconnectedDesc: '请在本地电脑运行 node tandem-runner.mjs --serve，或切换到“网页标签接力”立即在浏览器中使用。',
+  bridgeDisconnectedDesc: '请在本地电脑运行 node antness-runner.mjs --serve，或切换到“网页标签接力”立即在浏览器中使用。',
   recheckBridge: '重新检测桥接',
   getRunnerBtn: '获取运行脚本 (.mjs)',
   loadTemplateBrief: '载入模板简报',
@@ -513,9 +513,9 @@ const ZH_CN_MESSAGES: TranslationDict = {
   getLocalCliRunner: '获取本地 CLI 脚本',
   twoWaysTitle: '无需 API 协同使用个人订阅的两种方式',
   twoWaysBodyWeb:
-    '1. 网页标签接力：打开浏览器即可使用，Tandem 自动整理每一步交接提示词，粘贴到 Claude.ai、ChatGPT.com、Gemini 或 Perplexity 并将回复无缝传递给下一阶段。',
+    '1. 网页标签接力：打开浏览器即可使用，AntNess 自动整理每一步交接提示词，粘贴到 Claude.ai、ChatGPT.com、Gemini 或 Perplexity 并将回复无缝传递给下一阶段。',
   twoWaysBodyCli:
-    '2. 本地 CLI 桥接（node tandem-runner.mjs --serve）：在自己电脑上自动调用已登录的 claude、codex、gemini 或 ollama CLI，全程免手动。',
+    '2. 本地 CLI 桥接（node antness-runner.mjs --serve）：在自己电脑上自动调用已登录的 claude、codex、gemini 或 ollama CLI，全程免手动。',
   bridgeDetectedLine: '已在 127.0.0.1:4177 检测到本地 CLI 桥接',
   bridgeNotRunningLine: '本地 CLI 桥接未运行（网页标签接力不受影响）',
   checkedAt: '检测于 {time}',
@@ -602,11 +602,11 @@ const ZH_CN_MESSAGES: TranslationDict = {
   bridgeModalTitle: '个人本地 CLI 桥接与清单',
   bridgeModalSubtitle: '直接在你自己的电脑上调用已登录的个人订阅 CLI（Claude Code、Codex、Gemini CLI、Copilot、Ollama），零 API 密钥。',
   closeDialog: '关闭本地 CLI 桥接对话框',
-  tabLocalRunner: '本地运行器 (tandem-runner.mjs)',
+  tabLocalRunner: '本地运行器 (antness-runner.mjs)',
   tabHarnessManifest: '编排清单 (JSON)',
   quickStartPrefix: '在本地电脑快速启动：',
   quickStartBody:
-    '下载 tandem-runner.mjs，使用订阅 CLI 登录一次（如 claude login、codex login 或 gemini auth login），然后运行 node tandem-runner.mjs --serve 将 127.0.0.1:4177 连接到此浏览器。',
+    '下载 antness-runner.mjs，使用订阅 CLI 登录一次（如 claude login、codex login 或 gemini auth login），然后运行 node antness-runner.mjs --serve 将 127.0.0.1:4177 连接到此浏览器。',
   bridgeModalFooterNote: '仅限个人本地使用 · 严格绑定 127.0.0.1 · 无需任何 API 密钥',
   copy: '复制',
   downloadRunnerBtn: '下载运行器 (.mjs)',
@@ -619,7 +619,7 @@ const ZH_CN_MESSAGES: TranslationDict = {
   errCouncilMin: '并行委员会模式至少需要 2 个已启用的智能体。',
   errRouterMin: '路由分工模式至少需要 1 个路由智能体和 1 个专家智能体。',
   errBridgeUnreachable:
-    '无法连接到 127.0.0.1:4177 上的本地 CLI 桥接。请下载 tandem-runner.mjs 并在电脑上运行 "node tandem-runner.mjs --serve"，或切换到“网页标签接力”在浏览器中直接使用。',
+    '无法连接到 127.0.0.1:4177 上的本地 CLI 桥接。请下载 antness-runner.mjs 并在电脑上运行 "node antness-runner.mjs --serve"，或切换到“网页标签接力”在浏览器中直接使用。',
 
   activityBoardTitle: '实时 AI 任务看板',
   activityBoardSubtitle: '直观查看每个已订阅 AI 当前正在处理的任务与交接进度。',
@@ -718,7 +718,7 @@ const ZH_CN_MESSAGES: TranslationDict = {
 };
 
 const ZH_TW_MESSAGES: TranslationDict = {
-  appName: 'Tandem Harness',
+  appName: 'AntNess',
   workspacePersonal: '個人',
   personalWorkspace: '個人工作區',
   openNavMenu: '開啟導覽選單',
@@ -781,7 +781,7 @@ const ZH_TW_MESSAGES: TranslationDict = {
   bridgeConnectedTitle: '本機訂閱 CLI 橋接已連線 (127.0.0.1:4177)',
   bridgeDisconnectedTitle: '未偵測到本機訂閱 CLI 橋接',
   bridgeConnectedDesc: '已登入的本機 CLI（claude、codex、gemini、gh、ollama）將自動執行，零 API 費用。',
-  bridgeDisconnectedDesc: '請在電腦執行 node tandem-runner.mjs --serve，或切換至「網頁分頁接力」直接在瀏覽器中使用。',
+  bridgeDisconnectedDesc: '請在電腦執行 node antness-runner.mjs --serve，或切換至「網頁分頁接力」直接在瀏覽器中使用。',
   recheckBridge: '重新偵測橋接',
   getRunnerBtn: '取得執行腳本 (.mjs)',
   loadTemplateBrief: '載入範本簡報',
@@ -848,9 +848,9 @@ const ZH_TW_MESSAGES: TranslationDict = {
   getLocalCliRunner: '取得本機 CLI 腳本',
   twoWaysTitle: '免 API 協作使用個人訂閱的兩種方式',
   twoWaysBodyWeb:
-    '1. 網頁分頁接力：在瀏覽器中立即使用，Tandem 自動整理交接提示詞供你貼到 Claude.ai、ChatGPT.com、Gemini 或 Perplexity，並將回覆順暢傳遞給下一階段。',
+    '1. 網頁分頁接力：在瀏覽器中立即使用，AntNess 自動整理交接提示詞供你貼到 Claude.ai、ChatGPT.com、Gemini 或 Perplexity，並將回覆順暢傳遞給下一階段。',
   twoWaysBodyCli:
-    '2. 本機 CLI 橋接（node tandem-runner.mjs --serve）：在自己電腦上自動呼叫已登入的 claude、codex、gemini 或 ollama CLI。',
+    '2. 本機 CLI 橋接（node antness-runner.mjs --serve）：在自己電腦上自動呼叫已登入的 claude、codex、gemini 或 ollama CLI。',
   bridgeDetectedLine: '已在 127.0.0.1:4177 偵測到本機 CLI 橋接',
   bridgeNotRunningLine: '本機 CLI 橋接未啟動（網頁分頁接力可直接運作）',
   checkedAt: '偵測於 {time}',
@@ -937,11 +937,11 @@ const ZH_TW_MESSAGES: TranslationDict = {
   bridgeModalTitle: '個人本機 CLI 橋接與清單',
   bridgeModalSubtitle: '在自己的電腦上直接呼叫已登入的個人訂閱 CLI（Claude Code、Codex、Gemini CLI、Copilot、Ollama），零 API 金鑰。',
   closeDialog: '關閉本機 CLI 橋接視窗',
-  tabLocalRunner: '本機執行器 (tandem-runner.mjs)',
+  tabLocalRunner: '本機執行器 (antness-runner.mjs)',
   tabHarnessManifest: '編排清單 (JSON)',
   quickStartPrefix: '在電腦上快速啟動：',
   quickStartBody:
-    '下載 tandem-runner.mjs，先以訂閱 CLI 登入一次（claude login、codex login 或 gemini auth login），再啟動 node tandem-runner.mjs --serve 將 127.0.0.1:4177 連線至此瀏覽器。',
+    '下載 antness-runner.mjs，先以訂閱 CLI 登入一次（claude login、codex login 或 gemini auth login），再啟動 node antness-runner.mjs --serve 將 127.0.0.1:4177 連線至此瀏覽器。',
   bridgeModalFooterNote: '僅限個人本機使用 · 嚴格綁定 127.0.0.1 · 零 API 金鑰',
   copy: '複製',
   downloadRunnerBtn: '下載執行器 (.mjs)',
@@ -954,7 +954,7 @@ const ZH_TW_MESSAGES: TranslationDict = {
   errCouncilMin: '平行委員會至少需要 2 個啟用的代理人。',
   errRouterMin: '路由分工至少需要 1 個路由代理人與 1 位專家。',
   errBridgeUnreachable:
-    '無法連線至 127.0.0.1:4177 的本機 CLI 橋接。請下載 tandem-runner.mjs 並在電腦執行 "node tandem-runner.mjs --serve"，或切換為「網頁分頁接力」於瀏覽器直接執行。',
+    '無法連線至 127.0.0.1:4177 的本機 CLI 橋接。請下載 antness-runner.mjs 並在電腦執行 "node antness-runner.mjs --serve"，或切換為「網頁分頁接力」於瀏覽器直接執行。',
 
   activityBoardTitle: '即時 AI 任務看板',
   activityBoardSubtitle: '直觀檢視每個已訂閱 AI 目前正在執行的任務與交接進度。',
@@ -1053,7 +1053,7 @@ const ZH_TW_MESSAGES: TranslationDict = {
 };
 
 const JA_MESSAGES: TranslationDict = {
-  appName: 'Tandem Harness',
+  appName: 'AntNess',
   workspacePersonal: '個人',
   personalWorkspace: '個人ワークスペース',
   openNavMenu: 'ナビゲーションメニューを開く',
@@ -1116,7 +1116,7 @@ const JA_MESSAGES: TranslationDict = {
   bridgeConnectedTitle: 'ローカルサブスクリプションCLIブリッジ接続済み (127.0.0.1:4177)',
   bridgeDisconnectedTitle: 'ローカルCLIブリッジが検出されません',
   bridgeConnectedDesc: 'サインイン済みのローカルCLI（claude, codex, gemini, gh, ollama）がAPI課金なしで自動実行されます。',
-  bridgeDisconnectedDesc: 'PCで node tandem-runner.mjs --serve を起動するか、Webタブリレーへ切り替えてすぐ利用できます。',
+  bridgeDisconnectedDesc: 'PCで node antness-runner.mjs --serve を起動するか、Webタブリレーへ切り替えてすぐ利用できます。',
   recheckBridge: '再チェック',
   getRunnerBtn: 'ランナー取得 (.mjs)',
   loadTemplateBrief: 'テンプレート読込',
@@ -1183,9 +1183,9 @@ const JA_MESSAGES: TranslationDict = {
   getLocalCliRunner: 'ローカルCLIランナー取得',
   twoWaysTitle: 'APIなしでサブスクリプションを連携する2つの方法',
   twoWaysBodyWeb:
-    '1. Webタブリレー：ブラウザだけですぐ動作。Tandemが各AI用プロンプトを組み立て、Claude.ai・ChatGPT.com・Gemini・Perplexityへ貼り付けて次段階へ引き継ぎます。',
+    '1. Webタブリレー：ブラウザだけですぐ動作。AntNessが各AI用プロンプトを組み立て、Claude.ai・ChatGPT.com・Gemini・Perplexityへ貼り付けて次段階へ引き継ぎます。',
   twoWaysBodyCli:
-    '2. ローカルCLIブリッジ（node tandem-runner.mjs --serve）：自分のPC上でサインイン済みの claude / codex / gemini / ollama CLIを自動実行します。',
+    '2. ローカルCLIブリッジ（node antness-runner.mjs --serve）：自分のPC上でサインイン済みの claude / codex / gemini / ollama CLIを自動実行します。',
   bridgeDetectedLine: '127.0.0.1:4177 でローカルCLIブリッジを検出しました',
   bridgeNotRunningLine: 'ローカルCLIブリッジ未起動（Webタブリレーはそのまま利用可能）',
   checkedAt: '{time} に確認',
@@ -1272,11 +1272,11 @@ const JA_MESSAGES: TranslationDict = {
   bridgeModalTitle: '個人用ローカルCLIブリッジ & マニフェスト',
   bridgeModalSubtitle: 'APIキーなしで、自分のPCにサインイン済みの個人サブスクリプションCLI（Claude Code, Codex, Gemini CLI, Copilot, Ollama）を実行します。',
   closeDialog: 'ローカルCLIブリッジダイアログを閉じる',
-  tabLocalRunner: 'ローカルランナー (tandem-runner.mjs)',
+  tabLocalRunner: 'ローカルランナー (antness-runner.mjs)',
   tabHarnessManifest: 'ハーネスマニフェスト (JSON)',
   quickStartPrefix: 'PCでのクイックスタート:',
   quickStartBody:
-    'tandem-runner.mjs をダウンロードし、契約CLIで一度サインイン（claude login / codex login / gemini auth login）後、node tandem-runner.mjs --serve を起動して 127.0.0.1:4177 をブラウザへ接続します。',
+    'antness-runner.mjs をダウンロードし、契約CLIで一度サインイン（claude login / codex login / gemini auth login）後、node antness-runner.mjs --serve を起動して 127.0.0.1:4177 をブラウザへ接続します。',
   bridgeModalFooterNote: '個人ローカル利用専用 · 127.0.0.1 に限定バインド · APIキー不要',
   copy: 'コピー',
   downloadRunnerBtn: 'ランナーをダウンロード (.mjs)',
@@ -1289,7 +1289,7 @@ const JA_MESSAGES: TranslationDict = {
   errCouncilMin: '並列評議会には最低2つの有効なエージェントが必要です。',
   errRouterMin: 'ルーターにはルーター役1名と専門家1名以上が必要です。',
   errBridgeUnreachable:
-    '127.0.0.1:4177 のローカルCLIブリッジに接続できません。tandem-runner.mjs をダウンロードして "node tandem-runner.mjs --serve" を起動するか、Webタブリレーに切り替えてください。',
+    '127.0.0.1:4177 のローカルCLIブリッジに接続できません。antness-runner.mjs をダウンロードして "node antness-runner.mjs --serve" を起動するか、Webタブリレーに切り替えてください。',
 
   activityBoardTitle: 'ライブ AI アクティビティ',
   activityBoardSubtitle: '各契約AIが現在取り組んでいるタスクとハンドオフ状況をリアルタイムに表示します。',
@@ -1388,7 +1388,7 @@ const JA_MESSAGES: TranslationDict = {
 };
 
 const KO_MESSAGES: TranslationDict = {
-  appName: 'Tandem Harness',
+  appName: 'AntNess',
   workspacePersonal: '개인',
   personalWorkspace: '개인 워크스페이스',
   openNavMenu: '탐색 메뉴 열기',
@@ -1451,7 +1451,7 @@ const KO_MESSAGES: TranslationDict = {
   bridgeConnectedTitle: '로컬 구독 CLI 브리지 연결됨 (127.0.0.1:4177)',
   bridgeDisconnectedTitle: '로컬 구독 CLI 브리지가 감지되지 않음',
   bridgeConnectedDesc: '로그인된 로컬 CLI(claude, codex, gemini, gh, ollama)가 API 과금 없이 자동 실행됩니다.',
-  bridgeDisconnectedDesc: '컴퓨터에서 node tandem-runner.mjs --serve 를 실행하거나 웹 탭 릴레이로 전환해 브라우저에서 바로 사용하세요.',
+  bridgeDisconnectedDesc: '컴퓨터에서 node antness-runner.mjs --serve 를 실행하거나 웹 탭 릴레이로 전환해 브라우저에서 바로 사용하세요.',
   recheckBridge: '브리지 재확인',
   getRunnerBtn: '러너 받기 (.mjs)',
   loadTemplateBrief: '템플릿 브리프 불러오기',
@@ -1518,9 +1518,9 @@ const KO_MESSAGES: TranslationDict = {
   getLocalCliRunner: '로컬 CLI 러너 받기',
   twoWaysTitle: 'API 없이 개인 구독을 함께 사용하는 두 가지 방법',
   twoWaysBodyWeb:
-    '1. 웹 탭 릴레이: 브라우저에서 바로 동작합니다. Tandem이 각 AI용 핸드오프 프롬프트를 생성하면 Claude.ai, ChatGPT.com, Gemini, Perplexity에 붙여넣고 다음 단계로 전달합니다.',
+    '1. 웹 탭 릴레이: 브라우저에서 바로 동작합니다. AntNess이 각 AI용 핸드오프 프롬프트를 생성하면 Claude.ai, ChatGPT.com, Gemini, Perplexity에 붙여넣고 다음 단계로 전달합니다.',
   twoWaysBodyCli:
-    '2. 로컬 CLI 브리지(node tandem-runner.mjs --serve): 내 컴퓨터에서 로그인된 claude, codex, gemini, ollama CLI를 자동으로 실행합니다.',
+    '2. 로컬 CLI 브리지(node antness-runner.mjs --serve): 내 컴퓨터에서 로그인된 claude, codex, gemini, ollama CLI를 자동으로 실행합니다.',
   bridgeDetectedLine: '127.0.0.1:4177에서 로컬 CLI 브리지 감지됨',
   bridgeNotRunningLine: '로컬 CLI 브리지 실행 안 됨 (웹 탭 릴레이는 바로 사용 가능)',
   checkedAt: '{time} 확인',
@@ -1607,11 +1607,11 @@ const KO_MESSAGES: TranslationDict = {
   bridgeModalTitle: '개인 로컬 CLI 브리지 및 매니페스트',
   bridgeModalSubtitle: 'API 키 없이 내 컴퓨터에 로그인된 개인 구독 CLI(Claude Code, Codex, Gemini CLI, Copilot, Ollama)를 실행합니다.',
   closeDialog: '로컬 CLI 브리지 대화상자 닫기',
-  tabLocalRunner: '로컬 러너 (tandem-runner.mjs)',
+  tabLocalRunner: '로컬 러너 (antness-runner.mjs)',
   tabHarnessManifest: '하네스 매니페스트 (JSON)',
   quickStartPrefix: '내 컴퓨터에서 빠른 시작:',
   quickStartBody:
-    'tandem-runner.mjs를 다운로드하고 구독 CLI로 한 번 로그인(claude login, codex login, gemini auth login)한 뒤 node tandem-runner.mjs --serve 를 실행해 127.0.0.1:4177을 브라우저에 연결하세요.',
+    'antness-runner.mjs를 다운로드하고 구독 CLI로 한 번 로그인(claude login, codex login, gemini auth login)한 뒤 node antness-runner.mjs --serve 를 실행해 127.0.0.1:4177을 브라우저에 연결하세요.',
   bridgeModalFooterNote: '개인 로컬 사용 전용 · 127.0.0.1 전용 바인딩 · API 키 불필요',
   copy: '복사',
   downloadRunnerBtn: '러너 다운로드 (.mjs)',
@@ -1624,7 +1624,7 @@ const KO_MESSAGES: TranslationDict = {
   errCouncilMin: '병렬 위원회에는 최소 2개의 활성 에이전트가 필요합니다.',
   errRouterMin: '라우터 모드에는 라우터 1개와 전문가 1개 이상이 필요합니다.',
   errBridgeUnreachable:
-    '127.0.0.1:4177의 로컬 CLI 브리지에 연결할 수 없습니다. tandem-runner.mjs를 다운로드해 "node tandem-runner.mjs --serve"를 실행하거나 웹 탭 릴레이로 전환하세요.',
+    '127.0.0.1:4177의 로컬 CLI 브리지에 연결할 수 없습니다. antness-runner.mjs를 다운로드해 "node antness-runner.mjs --serve"를 실행하거나 웹 탭 릴레이로 전환하세요.',
 
   activityBoardTitle: '실시간 AI 활동 현황',
   activityBoardSubtitle: '구독 중인 각 AI가 현재 수행 중인 작업과 핸드오프 진행 상황을 한눈에 봅니다.',
@@ -1723,7 +1723,7 @@ const KO_MESSAGES: TranslationDict = {
 };
 
 const ES_MESSAGES: TranslationDict = {
-  appName: 'Tandem Harness',
+  appName: 'AntNess',
   workspacePersonal: 'Personal',
   personalWorkspace: 'Espacio Personal',
   openNavMenu: 'Abrir menú de navegación',
@@ -1787,7 +1787,7 @@ const ES_MESSAGES: TranslationDict = {
   bridgeConnectedTitle: 'Puente CLI Local Conectado (127.0.0.1:4177)',
   bridgeDisconnectedTitle: 'Puente CLI Local No Detectado',
   bridgeConnectedDesc: 'Tus CLI locales con sesión iniciada (claude, codex, gemini, gh, ollama) se ejecutarán automáticamente sin costos de API.',
-  bridgeDisconnectedDesc: 'Ejecuta node tandem-runner.mjs --serve en tu equipo, o usa Relevo en Pestañas directamente en tu navegador.',
+  bridgeDisconnectedDesc: 'Ejecuta node antness-runner.mjs --serve en tu equipo, o usa Relevo en Pestañas directamente en tu navegador.',
   recheckBridge: 'Verificar Puente',
   getRunnerBtn: 'Obtener Script (.mjs)',
   loadTemplateBrief: 'Cargar Plantilla',
@@ -1854,9 +1854,9 @@ const ES_MESSAGES: TranslationDict = {
   getLocalCliRunner: 'Descargar Script CLI',
   twoWaysTitle: 'Dos Formas Sin API de Coordinar tus Suscripciones',
   twoWaysBodyWeb:
-    '1. Relevo en Pestañas funciona al instante en el navegador: Tandem compila cada prompt para pegarlo en Claude.ai, ChatGPT.com, Gemini o Perplexity y pasar respuestas a la siguiente etapa.',
+    '1. Relevo en Pestañas funciona al instante en el navegador: AntNess compila cada prompt para pegarlo en Claude.ai, ChatGPT.com, Gemini o Perplexity y pasar respuestas a la siguiente etapa.',
   twoWaysBodyCli:
-    '2. Puente CLI Local (node tandem-runner.mjs --serve) automatiza tus CLI locales con sesión activa (claude, codex, gemini u ollama) en tu propio equipo.',
+    '2. Puente CLI Local (node antness-runner.mjs --serve) automatiza tus CLI locales con sesión activa (claude, codex, gemini u ollama) en tu propio equipo.',
   bridgeDetectedLine: 'Puente CLI local detectado en 127.0.0.1:4177',
   bridgeNotRunningLine: 'Puente CLI local inactivo (Relevo en Pestañas funciona sin él)',
   checkedAt: 'verificado {time}',
@@ -1943,11 +1943,11 @@ const ES_MESSAGES: TranslationDict = {
   bridgeModalTitle: 'Puente CLI Local y Manifiesto',
   bridgeModalSubtitle: 'Ejecuta tus CLI de suscripción con sesión iniciada (Claude Code, Codex, Gemini CLI, Copilot, Ollama) en tu equipo sin claves API.',
   closeDialog: 'Cerrar diálogo de puente CLI local',
-  tabLocalRunner: 'Script Local (tandem-runner.mjs)',
+  tabLocalRunner: 'Script Local (antness-runner.mjs)',
   tabHarnessManifest: 'Manifiesto (JSON)',
   quickStartPrefix: 'Inicio rápido en tu equipo:',
   quickStartBody:
-    'Descarga tandem-runner.mjs, inicia sesión una vez con tu CLI (claude login, codex login o gemini auth login) y ejecuta node tandem-runner.mjs --serve para conectar 127.0.0.1:4177 a este navegador.',
+    'Descarga antness-runner.mjs, inicia sesión una vez con tu CLI (claude login, codex login o gemini auth login) y ejecuta node antness-runner.mjs --serve para conectar 127.0.0.1:4177 a este navegador.',
   bridgeModalFooterNote: 'Solo uso personal local · Vinculado a 127.0.0.1 · Sin claves API',
   copy: 'Copiar',
   downloadRunnerBtn: 'Descargar Script (.mjs)',
@@ -1960,7 +1960,7 @@ const ES_MESSAGES: TranslationDict = {
   errCouncilMin: 'Consejo Paralelo requiere al menos 2 agentes activos.',
   errRouterMin: 'Enrutador requiere un agente enrutador y al menos 1 especialista.',
   errBridgeUnreachable:
-    'No se pudo conectar al Puente CLI Local en 127.0.0.1:4177. Descarga tandem-runner.mjs y ejecuta "node tandem-runner.mjs --serve", o cambia a Relevo en Pestañas.',
+    'No se pudo conectar al Puente CLI Local en 127.0.0.1:4177. Descarga antness-runner.mjs y ejecuta "node antness-runner.mjs --serve", o cambia a Relevo en Pestañas.',
 
   activityBoardTitle: 'Actividad en Vivo de las IA',
   activityBoardSubtitle: 'Vista visual de lo que está haciendo cada IA suscrita y qué relevos están en curso.',

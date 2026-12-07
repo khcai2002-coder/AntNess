@@ -115,7 +115,7 @@ export function ExportManifestModal({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'tandem-harness-chrome-extension.zip';
+      link.download = 'antness-chrome-extension.zip';
       link.click();
       URL.revokeObjectURL(url);
       return;
@@ -129,8 +129,8 @@ export function ExportManifestModal({
     const link = document.createElement('a');
     link.href = url;
     link.download = isRunner
-      ? 'tandem-runner.mjs'
-      : `tandem-harness-${presetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+      ? 'antness-runner.mjs'
+      : `antness-${presetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -419,7 +419,7 @@ export function ExportManifestModal({
 
               {activeTab === 'runner' && (
                 <code className="rounded bg-slate-100 px-2.5 py-1 text-xs font-mono text-slate-800">
-                  node tandem-runner.mjs --serve
+                  node antness-runner.mjs --serve
                 </code>
               )}
             </div>

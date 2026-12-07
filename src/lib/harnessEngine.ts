@@ -525,7 +525,7 @@ export function buildSubscriptionManifest(
 export function buildLocalRunnerScript(): string {
   return `#!/usr/bin/env node
 /**
- * Tandem Harness — Local Subscription CLI Bridge (Zero API Keys)
+ * AntNess — Local Subscription CLI Bridge (Zero API Keys)
  * Uses your locally signed-in consumer subscription CLIs:
  *   - Claude Pro / Max:   claude login   -> claude -p <prompt>
  *   - ChatGPT Plus / Pro: codex login    -> codex exec <prompt>
@@ -534,10 +534,10 @@ export function buildLocalRunnerScript(): string {
  *   - Local Ollama:       ollama pull    -> ollama run <model> <prompt>
  *
  * Usage:
- *   1. Live bridge mode for Tandem Harness web app:
- *        node tandem-runner.mjs --serve
+ *   1. Live bridge mode for AntNess web app:
+ *        node antness-runner.mjs --serve
  *   2. Headless file mode with an exported manifest:
- *        node tandem-runner.mjs --manifest ./tandem-harness.json
+ *        node antness-runner.mjs --manifest ./antness-workflow.json
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -773,7 +773,7 @@ function startBridgeServer() {
   });
 
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(\`Tandem Subscription CLI Bridge listening on http://127.0.0.1:\${PORT}\`);
+    console.log(\`AntNess Subscription CLI Bridge listening on http://127.0.0.1:\${PORT}\`);
     console.log('Zero API keys needed — uses your signed-in claude, codex, gemini, gh, and ollama CLIs.');
   });
 }
@@ -843,8 +843,8 @@ async function runHeadlessManifest(filePath) {
     steps: completedSteps,
     finalOutput: completedSteps[completedSteps.length - 1]?.output || '',
   };
-  fs.writeFileSync('tandem-run-result.json', JSON.stringify(out, null, 2));
-  console.log('\\nSaved tandem-run-result.json — import it into Tandem Harness > Run Traces.');
+  fs.writeFileSync('antness-run-result.json', JSON.stringify(out, null, 2));
+  console.log('\\nSaved antness-run-result.json — import it into AntNess > Run History.');
 }
 
 const args = process.argv.slice(2);
@@ -854,7 +854,7 @@ if (args.includes('--serve') || args.length === 0) {
   const idx = args.indexOf('--manifest');
   const filePath = args[idx + 1];
   if (!filePath) {
-    console.error('Provide a manifest path: node tandem-runner.mjs --manifest ./tandem-harness.json');
+    console.error('Provide a manifest path: node antness-runner.mjs --manifest ./antness-workflow.json');
     process.exit(1);
   }
   runHeadlessManifest(filePath).catch((err) => {
@@ -868,7 +868,7 @@ if (args.includes('--serve') || args.length === 0) {
 export function parseImportedRunJson(rawJson: string): HarnessRun {
   const parsed = JSON.parse(rawJson) as Partial<HarnessRun>;
   if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.steps) || !parsed.prompt) {
-    throw new Error('Invalid run JSON: expected a Tandem Harness run file containing prompt and steps.');
+    throw new Error('Invalid run JSON: expected an AntNess run file containing prompt and steps.');
   }
   return {
     id: String(parsed.id || `import-${Date.now().toString(36)}`),
@@ -906,7 +906,7 @@ export function parseImportedRunJson(rawJson: string): HarnessRun {
 
 export function formatRunAsMarkdown(run: HarnessRun): string {
   const lines: string[] = [
-    `# Tandem Harness Run Report — ${run.presetName}`,
+    `# AntNess Run Report — ${run.presetName}`,
     '',
     `- **Run ID:** ${run.id}`,
     `- **Execution Mode:** ${run.executionMode === 'local_cli' ? 'Local Subscription CLI Bridge' : 'Web Subscription Relay'}`,

@@ -192,11 +192,11 @@ async function startServer(): Promise<void> {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Tandem Harness (Personal Subscription Mode) listening on http://0.0.0.0:${PORT}`);
+    console.log(`AntNess (Personal Subscription Mode) listening on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start Tandem Harness server:', err);
+  console.error('Failed to start AntNess server:', err);
   process.exit(1);
 });

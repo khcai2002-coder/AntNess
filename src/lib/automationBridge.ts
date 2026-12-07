@@ -455,18 +455,18 @@ export interface ExtensionFileEntry {
 /**
  * Generates a complete, load-unpacked-ready Chrome MV3 Extension that:
  * 1) Automatically detects open Claude / ChatGPT / Gemini / Perplexity tabs
- * 2) Answers TANDEM_EXT_PING status checks from the Tandem Harness web app
+ * 2) Answers TANDEM_EXT_PING status checks from the AntNess web app
  * 3) Auto-fills prompts into the matching AI web tab, clicks Send, waits for completion,
- *    and returns the AI's reply back to Tandem Harness automatically.
+ *    and returns the AI's reply back to AntNess automatically.
  */
 export function buildChromeExtensionFiles(): ExtensionFileEntry[] {
   const manifestJson = JSON.stringify(
     {
       manifest_version: 3,
-      name: 'Tandem Harness — Auto-Fill Subscription Bridge',
+      name: 'AntNess — Auto-Fill Subscription Bridge',
       version: '1.0.0',
       description:
-        'Auto-detects signed-in Claude Pro, ChatGPT Plus, Gemini Pro & Perplexity tabs and relays prompts automatically for Tandem Harness.',
+        'Auto-detects signed-in Claude Pro, ChatGPT Plus, Gemini Pro & Perplexity tabs and relays prompts automatically for AntNess.',
       permissions: ['tabs', 'scripting'],
       host_permissions: [
         'https://claude.ai/*',
@@ -741,8 +741,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 `;
 
-  const readmeTxt = `Tandem Harness — Chrome Auto-Fill Extension (MV3)
-==================================================
+  const readmeTxt = `AntNess — Chrome Auto-Fill Extension (MV3)
+==========================================
 1. Unzip this folder to any permanent folder on your computer.
 2. Open Chrome and navigate to: chrome://extensions
 3. Turn ON "Developer mode" (top-right toggle).
@@ -751,7 +751,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
    - https://claude.ai
    - https://chatgpt.com
    - https://gemini.google.com
-6. Refresh Tandem Harness — the header badge will automatically detect
+6. Refresh AntNess — the header badge will automatically detect
    the extension and every ready AI tab!
 `;
 

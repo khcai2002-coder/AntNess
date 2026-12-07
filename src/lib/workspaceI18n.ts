@@ -262,7 +262,7 @@ const EN = {
   autoExtQuickStartTitle: '3-Step Chrome Install (Load Unpacked)',
   autoExtStep1: '1. Click "Download Extension (.zip)" and unzip the folder.',
   autoExtStep2: '2. Open chrome://extensions, turn ON Developer mode, click "Load unpacked", and select the folder.',
-  autoExtStep3: '3. Keep Claude, ChatGPT, or Gemini signed in on browser tabs — Tandem auto-detects ready tabs immediately.',
+  autoExtStep3: '3. Keep Claude, ChatGPT, or Gemini signed in on browser tabs — AntNess auto-detects ready tabs immediately.',
   autoCliLoginHint: 'One-time CLI login commands on your laptop: claude login · codex login · gemini auth',
   autoDispatchingStatus: 'Auto-dispatching to {plan} via {channel}...',
   autoDispatchSuccessNote: 'Delivered automatically via {channel}',

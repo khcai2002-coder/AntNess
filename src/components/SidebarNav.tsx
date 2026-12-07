@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -65,7 +65,7 @@ const PROVIDER_CHIP: Record<ProviderId, { short: string; avatarBg: string }> = {
   ollama: { short: 'OL', avatarBg: 'bg-zinc-700 text-white' },
 };
 
-export function SidebarNav({
+export const SidebarNav = memo(function SidebarNav({
   activeTab,
   onSelectTab,
   chats,
@@ -689,4 +689,4 @@ export function SidebarNav({
       )}
     </>
   );
-}
+});

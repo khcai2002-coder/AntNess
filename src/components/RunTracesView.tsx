@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Columns2, Download, ListOrdered, Search, Upload } from 'lucide-react';
 import { formatRunAsMarkdown, parseImportedRunJson } from '../lib/harnessEngine';
 import { useLanguage } from '../lib/LanguageContext';
@@ -28,7 +28,7 @@ const TOPOLOGY_LABEL_KEY: Record<TopologyMode, TranslationKey> = {
   router: 'topologyRouter',
 };
 
-export function RunTracesView({
+export const RunTracesView = memo(function RunTracesView({
   runs,
   selectedRunId,
   onSelectRun,
@@ -427,4 +427,4 @@ export function RunTracesView({
       )}
     </div>
   );
-}
+});

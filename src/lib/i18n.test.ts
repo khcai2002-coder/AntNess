@@ -8,9 +8,11 @@ import {
   TRANSLATIONS,
   type TranslationKey,
 } from './i18n';
+import { ensureLocaleLoaded } from './localeLoader';
 import { buildSubscriptionHandoffPacket } from './harnessEngine';
 
-test('every supported locale defines 100% of translation keys with non-empty values', () => {
+test('every supported locale defines 100% of translation keys with non-empty values', async () => {
+  await Promise.all(LOCALE_OPTIONS.map((option) => ensureLocaleLoaded(option.code)));
   const baseKeys = Object.keys(TRANSLATIONS.en) as TranslationKey[];
   assert.ok(baseKeys.length > 100);
 
@@ -43,7 +45,8 @@ test('resolveLocale normalizes browser language tags and falls back to English',
   assert.equal(resolveLocale(undefined), 'en');
 });
 
-test('translate interpolates placeholders cleanly across locales', () => {
+test('translate interpolates placeholders cleanly across locales', async () => {
+  await Promise.all([ensureLocaleLoaded('zh-CN'), ensureLocaleLoaded('ja')]);
   assert.equal(
     translate('en', 'handoffStepsTab', { done: 2, total: 3 }),
     'Handoff Steps (2/3)'

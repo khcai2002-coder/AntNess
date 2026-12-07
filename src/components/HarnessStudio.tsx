@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import type {
   ContextDocument,
   ExecutionMode,
@@ -8,7 +8,10 @@ import type {
   LocalBridgeHealth,
   SubscribedPlan,
 } from '../types/harness';
-import { LiveActivityVisual } from './LiveActivityVisual';
+
+const LiveActivityVisual = lazy(() =>
+  import('./LiveActivityVisual').then((m) => ({ default: m.LiveActivityVisual }))
+);
 
 interface HarnessStudioProps {
   preset: HarnessPreset;
@@ -69,32 +72,39 @@ export function HarnessStudio({
 
   return (
     <div className="space-y-6">
-      {/* Pure Interactive Workflow Mindmap Editor (Design Mode: Topology + Add Agents + Click-to-Edit Node Settings) */}
-      <LiveActivityVisual
-        editable
-        designOnly
-        uiMode="easy"
-        selectedAgentId={selectedAgent?.id}
-        preset={preset}
-        plans={plans}
-        prompt={prompt}
-        sharedInstructions={sharedInstructions}
-        onChangeSharedInstructions={onChangeSharedInstructions}
-        onChangePrompt={onChangePrompt}
-        activeRun={activeRun}
-        topologyControls={{
-          topology: preset.topology,
-          maxRounds: preset.maxRounds,
-          executionMode,
-          onUpdatePreset,
-          onChangeExecutionMode,
-        }}
-        onAddAgent={onAddAgent}
-        onUpdateAgent={onUpdateAgent}
-        onDeleteAgent={onDeleteAgent}
-        onMoveAgent={onMoveAgent}
-        onSelectAgent={setSelectedAgentId}
-      />
+      <Suspense
+        fallback={
+          <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-400">
+            Loading workflow canvas…
+          </div>
+        }
+      >
+        <LiveActivityVisual
+          editable
+          designOnly
+          uiMode="easy"
+          selectedAgentId={selectedAgent?.id}
+          preset={preset}
+          plans={plans}
+          prompt={prompt}
+          sharedInstructions={sharedInstructions}
+          onChangeSharedInstructions={onChangeSharedInstructions}
+          onChangePrompt={onChangePrompt}
+          activeRun={activeRun}
+          topologyControls={{
+            topology: preset.topology,
+            maxRounds: preset.maxRounds,
+            executionMode,
+            onUpdatePreset,
+            onChangeExecutionMode,
+          }}
+          onAddAgent={onAddAgent}
+          onUpdateAgent={onUpdateAgent}
+          onDeleteAgent={onDeleteAgent}
+          onMoveAgent={onMoveAgent}
+          onSelectAgent={setSelectedAgentId}
+        />
+      </Suspense>
     </div>
   );
 }

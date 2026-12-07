@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   Check,
   Database,
@@ -43,7 +43,7 @@ const TOOL_ICON: Record<
   vercel: { bg: 'bg-black text-white', icon: Globe },
 };
 
-export function ConnectorsView({
+export const ConnectorsView = memo(function ConnectorsView({
   connectors,
   onUpdateConnector,
   onAddCustomConnector,
@@ -520,4 +520,4 @@ export function ConnectorsView({
       )}
     </div>
   );
-}
+});

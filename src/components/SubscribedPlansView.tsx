@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Download, ExternalLink, RefreshCw, Terminal } from 'lucide-react';
 import { useLanguage } from '../lib/LanguageContext';
 import type { TranslationKey } from '../lib/i18n';
@@ -25,7 +25,7 @@ const TIER_KEYS: Record<PlanTier, TranslationKey> = {
   local_free: 'tierLocalFree',
 };
 
-export function SubscribedPlansView({
+export const SubscribedPlansView = memo(function SubscribedPlansView({
   plans,
   bridgeHealth,
   onUpdatePlan,
@@ -363,4 +363,4 @@ export function SubscribedPlansView({
       </div>
     </div>
   );
-}
+});

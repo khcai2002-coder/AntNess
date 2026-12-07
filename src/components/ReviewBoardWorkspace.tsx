@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { createId } from '../lib/id';
 import { useLanguage } from '../lib/LanguageContext';
 import { useWorkspaceText } from '../lib/workspaceI18n';
 import {
@@ -301,7 +302,7 @@ export function ReviewBoardWorkspace({
     const providerId = targetAgent?.providerId ?? defaultPlan.id;
     const modelId = targetAgent?.modelId ?? defaultPlan.defaultModel;
     const msg: ChatMessage = {
-      id: `pmsg-confirm-${Date.now().toString(36)}`,
+      id: createId('pmsg-confirm'),
       role: 'user',
       providerId,
       modelId,
@@ -361,7 +362,7 @@ export function ReviewBoardWorkspace({
     const now = new Date().toISOString();
     const planningCount = threads.filter((th) => th.kind === 'planning').length + 1;
     const newThread: ProjectChatThread = {
-      id: `thread-plan-${Date.now().toString(36)}`,
+      id: createId('thread-plan'),
       title: `Lead Plan #${planningCount}`,
       kind: 'planning',
       agentId: leadAgent?.id,
@@ -397,7 +398,7 @@ export function ReviewBoardWorkspace({
       (prev) => [
         ...prev,
         {
-          id: `pmsg-${Date.now().toString(36)}`,
+          id: createId('pmsg'),
           role: 'user',
           providerId,
           modelId,
@@ -431,7 +432,7 @@ export function ReviewBoardWorkspace({
         m.id === userMessageId ? { ...m, awaitingReply: false } : m
       ),
       {
-        id: `preply-${Date.now().toString(36)}`,
+        id: createId('preply'),
         role: 'assistant',
         providerId,
         modelId,
@@ -473,7 +474,7 @@ export function ReviewBoardWorkspace({
       (prev) => [
         ...prev,
         {
-          id: `pmsg-handoff-${Date.now().toString(36)}`,
+          id: createId('pmsg-handoff'),
           role: 'user',
           providerId: nextAgentInFlow.providerId,
           modelId: nextAgentInFlow.modelId,
@@ -543,7 +544,7 @@ export function ReviewBoardWorkspace({
     ) {
       nextKnowledge = [
         {
-          id: `art-${Date.now().toString(36)}`,
+          id: createId('art'),
           title: task.artifactTitle,
           kind: 'artifact',
           content: task.artifactContent,
@@ -620,7 +621,7 @@ export function ReviewBoardWorkspace({
             messages: [
               ...th.messages,
               {
-                id: `pmsg-issue-${Date.now().toString(36)}`,
+                id: createId('pmsg-issue'),
                 role: 'user' as const,
                 providerId,
                 modelId,
@@ -677,7 +678,7 @@ export function ReviewBoardWorkspace({
         : ('in_review' as const);
 
     const newTask: ProjectReviewTask = {
-      id: `rt-${Date.now().toString(36)}`,
+      id: createId('rt'),
       title: newCardTitle.trim(),
       summary:
         newCardPrompt.trim() ||
@@ -691,7 +692,7 @@ export function ReviewBoardWorkspace({
               ? parsedLines
               : ['Approve recommended approach', 'Keep current setup']
             ).map((label, idx) => ({
-              id: `opt-${Date.now().toString(36)}-${idx}`,
+              id: createId(`opt-${idx}`),
               label,
               recommended: idx === 0,
             }))
@@ -702,7 +703,7 @@ export function ReviewBoardWorkspace({
               ? parsedLines
               : ['Core user flow works without console errors', 'Responsive mobile layout fits cleanly']
             ).map((label, idx) => ({
-              id: `chk-${Date.now().toString(36)}-${idx}`,
+              id: createId(`chk-${idx}`),
               label,
               checked: false,
             }))

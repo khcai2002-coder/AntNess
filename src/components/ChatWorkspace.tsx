@@ -22,6 +22,8 @@ import {
   dispatchAutomatedPrompt,
   resolveProviderChannel,
 } from '../lib/automationBridge';
+import { createId } from '../lib/id';
+import { compressImageDataUrl } from '../lib/persistence';
 import { useLanguage } from '../lib/LanguageContext';
 import { useWorkspaceText } from '../lib/workspaceI18n';
 import {
@@ -177,19 +179,24 @@ export function ChatWorkspace({
     for (const file of files) {
       const reader = new FileReader();
       reader.onload = () => {
-        const previewUrl =
+        const rawPreviewUrl =
           typeof reader.result === 'string' ? reader.result : undefined;
-        setAttachments((prev) => [
-          ...prev,
-          {
-            id: `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-            kind: 'image',
-            name: file.name,
-            mimeType: file.type,
-            sizeBytes: file.size,
-            previewUrl,
-          },
-        ]);
+        void (async () => {
+          const previewUrl = rawPreviewUrl
+            ? await compressImageDataUrl(rawPreviewUrl, file.type)
+            : undefined;
+          setAttachments((prev) => [
+            ...prev,
+            {
+              id: createId('img'),
+              kind: 'image',
+              name: file.name,
+              mimeType: file.type,
+              sizeBytes: file.size,
+              previewUrl,
+            },
+          ]);
+        })();
       };
       reader.readAsDataURL(file);
     }
@@ -211,7 +218,7 @@ export function ChatWorkspace({
           setAttachments((prev) => [
             ...prev,
             {
-              id: `file-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+              id: createId('file'),
               kind: 'file',
               name: file.name,
               mimeType: file.type,
@@ -228,7 +235,7 @@ export function ChatWorkspace({
         setAttachments((prev) => [
           ...prev,
           {
-            id: `file-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            id: createId('file'),
             kind: 'file',
             name: file.name,
             mimeType: file.type,
@@ -250,7 +257,7 @@ export function ChatWorkspace({
     setAttachments((prev) => [
       ...prev,
       {
-        id: `link-${Date.now().toString(36)}`,
+        id: createId('link'),
         kind: 'link',
         name: normalized.label,
         url: normalized.url,

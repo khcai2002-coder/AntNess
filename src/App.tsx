@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Plus, Square, Terminal } from 'lucide-react';
-import {
-  DEFAULT_SUBSCRIBED_PLANS,
-  SEEDED_RUN_HISTORY,
-} from './data/presets';
-import {
-  DEFAULT_CHATS,
-  DEFAULT_CONNECTORS,
-  DEFAULT_PROJECTS,
-  DEFAULT_SKILLS,
-} from './data/workspaceSeeds';
+import { AlertTriangle, Menu, Plus, Square, Terminal, X } from 'lucide-react';
 import {
   buildExecutionPlan,
   buildLocalRunnerScript,
@@ -20,21 +10,23 @@ import {
   validateHarnessBeforeRun,
 } from './lib/harnessEngine';
 import { detectAutomationStatus } from './lib/automationBridge';
+import { createId } from './lib/id';
+import {
+  STORAGE_KEYS,
+  loadStored,
+  safeWriteStorage,
+} from './lib/persistence';
 import { buildProjectExecutionContext } from './lib/workspaceLogic';
+import { useWorkspace } from './store/WorkspaceProvider';
 import type {
   AutomationChannel,
   AutomationStatusSnapshot,
   ChatAttachment,
-  ChatSession,
   ExecutionMode,
   HarnessRun,
   LocalBridgeHealth,
   ProjectWorkspace,
-  ProviderId,
   StepExecution,
-  SubscribedPlan,
-  WorkspaceConnector,
-  WorkspaceSkill,
   WorkspaceTab,
 } from './types/harness';
 import { SidebarNav } from './components/SidebarNav';
@@ -50,73 +42,56 @@ import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { useLanguage } from './lib/LanguageContext';
 import { useWorkspaceText } from './lib/workspaceI18n';
 
-const STORAGE_KEYS = {
-  chats: 'tandem_personal_chats_v1',
-  projects: 'tandem_personal_projects_v1',
-  skills: 'tandem_personal_skills_v1',
-  connectors: 'tandem_personal_connectors_v1',
-  plans: 'tandem_personal_plans_v2',
-  runs: 'tandem_personal_runs_v2',
-} as const;
-
-function loadStored<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
 export default function App() {
   const { t, replyLanguageDirective } = useLanguage();
   const wt = useWorkspaceText();
+  const {
+    plans,
+    skills,
+    connectors,
+    projects,
+    activeProject,
+    chats,
+    activeChat,
+    runs,
+    selectedTraceRunId,
+    storageWarning,
+    dismissStorageWarning,
+    createNewChat,
+    selectChat,
+    deleteChat,
+    updateActiveChat,
+    sendChatMessage,
+    submitChatAssistantReply,
+    createProject,
+    selectProject,
+    deleteProject,
+    updateActiveProject,
+    appendProjectArtifact,
+    toggleSkill,
+    addSkill,
+    deleteSkill,
+    updateConnector,
+    addCustomConnector,
+    deleteConnector,
+    updatePlan,
+    upsertRun,
+    selectTraceRun,
+  } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('project');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
   const [bridgeModalOpen, setBridgeModalOpen] = useState(false);
-
-  const [plans, setPlans] = useState<SubscribedPlan[]>(() =>
-    loadStored(STORAGE_KEYS.plans, DEFAULT_SUBSCRIBED_PLANS)
-  );
-  const [skills, setSkills] = useState<WorkspaceSkill[]>(() =>
-    loadStored(STORAGE_KEYS.skills, DEFAULT_SKILLS)
-  );
-  const [connectors, setConnectors] = useState<WorkspaceConnector[]>(() =>
-    loadStored(STORAGE_KEYS.connectors, DEFAULT_CONNECTORS)
-  );
-  const [projects, setProjects] = useState<ProjectWorkspace[]>(() => {
-    const loaded = loadStored(STORAGE_KEYS.projects, DEFAULT_PROJECTS);
-    return loaded.length > 0 ? loaded : DEFAULT_PROJECTS;
-  });
-  const [activeProjectId, setActiveProjectId] = useState<string>(
-    () =>
-      loadStored(STORAGE_KEYS.projects, DEFAULT_PROJECTS)[0]?.id ??
-      DEFAULT_PROJECTS[0].id
-  );
   const [selectedTaskRequest, setSelectedTaskRequest] = useState<{
     projectId: string;
     taskId: string;
     nonce: number;
   } | null>(null);
-  const [chats, setChats] = useState<ChatSession[]>(() =>
-    loadStored(STORAGE_KEYS.chats, DEFAULT_CHATS)
-  );
-  const [activeChatId, setActiveChatId] = useState<string | null>(
-    () => loadStored(STORAGE_KEYS.chats, DEFAULT_CHATS)[0]?.id ?? null
-  );
-  const [runs, setRuns] = useState<HarnessRun[]>(() =>
-    loadStored(STORAGE_KEYS.runs, SEEDED_RUN_HISTORY)
-  );
-  const [selectedTraceRunId, setSelectedTraceRunId] = useState<string | null>(
-    SEEDED_RUN_HISTORY[0]?.id ?? null
-  );
 
   const [executionMode, setExecutionMode] = useState<ExecutionMode>('web_relay');
   const [preferredChannel, setPreferredChannel] = useState<AutomationChannel>(() =>
-    loadStored<AutomationChannel>('tandem_preferred_channel_v1', 'auto')
+    loadStored<AutomationChannel>(STORAGE_KEYS.preferredChannel, 'auto')
   );
   const [automationStatus, setAutomationStatus] =
     useState<AutomationStatusSnapshot | null>(null);
@@ -128,91 +103,13 @@ export default function App() {
 
   const abortRef = useRef<AbortController | null>(null);
 
-  const activeProject = useMemo(
-    () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
-    [projects, activeProjectId]
-  );
-
-  const activeChat = useMemo(
-    () => chats.find((c) => c.id === activeChatId) ?? chats[0] ?? null,
-    [chats, activeChatId]
-  );
-
   const activeProjectContext = useMemo(
     () => buildProjectExecutionContext(activeProject, skills, connectors),
     [activeProject, skills, connectors]
   );
 
-  // Persist workspace state to localStorage
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.plans, JSON.stringify(plans));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [plans]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.skills, JSON.stringify(skills));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [skills]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEYS.connectors,
-        JSON.stringify(connectors)
-      );
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [connectors]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEYS.projects,
-        JSON.stringify(projects)
-      );
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [projects]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEYS.chats,
-        JSON.stringify(chats.slice(0, 40))
-      );
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [chats]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEYS.runs,
-        JSON.stringify(runs.slice(0, 30))
-      );
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [runs]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        'tandem_preferred_channel_v1',
-        JSON.stringify(preferredChannel)
-      );
-    } catch {
-      // Ignore storage quota errors
-    }
+    safeWriteStorage(STORAGE_KEYS.preferredChannel, preferredChannel);
   }, [preferredChannel]);
 
   const checkLocalBridge = useCallback(
@@ -258,42 +155,13 @@ export default function App() {
 
   // --- Chat Handlers ---
   const handleNewChat = () => {
-    const defaultPlan = plans.find((p) => p.subscribed) ?? plans[0];
-    const freshChat: ChatSession = {
-      id: `chat-${Date.now().toString(36)}`,
-      title: wt('newChat'),
-      providerId: defaultPlan.id,
-      modelId: defaultPlan.defaultModel,
-      activeSkillIds: skills.filter((s) => s.enabled).map((s) => s.id),
-      activeConnectorIds: connectors.filter((c) => c.connected).map((c) => c.id),
-      messages: [],
-      updatedAt: new Date().toISOString(),
-    };
-    setChats((prev) => [freshChat, ...prev]);
-    setActiveChatId(freshChat.id);
+    createNewChat(wt('newChat'));
     setActiveTab('chat');
   };
 
   const handleSelectChat = (chatId: string) => {
-    setActiveChatId(chatId);
+    selectChat(chatId);
     setActiveTab('chat');
-  };
-
-  const handleDeleteChat = (chatId: string) => {
-    setChats((prev) => {
-      const remaining = prev.filter((c) => c.id !== chatId);
-      if (activeChatId === chatId) {
-        setActiveChatId(remaining[0]?.id ?? null);
-      }
-      return remaining;
-    });
-  };
-
-  const updateActiveChat = (updater: (chat: ChatSession) => ChatSession) => {
-    if (!activeChat) return;
-    setChats((prev) =>
-      prev.map((c) => (c.id === activeChat.id ? updater(c) : c))
-    );
   };
 
   const handleSendChatMessage = (
@@ -301,66 +169,19 @@ export default function App() {
     attachments: ChatAttachment[],
     compiledPrompt: string
   ) => {
-    if (!activeChat) return;
-    const now = new Date().toISOString();
-    const userMsgId = `msg-${Date.now().toString(36)}`;
-    const isFirstMessage = activeChat.messages.length === 0;
-    const derivedTitle =
-      isFirstMessage && content.trim()
-        ? content.trim().slice(0, 48)
-        : activeChat.title;
-
-    updateActiveChat((c) => ({
-      ...c,
-      title: derivedTitle,
-      updatedAt: now,
-      messages: [
-        ...c.messages,
-        {
-          id: userMsgId,
-          role: 'user',
-          providerId: c.providerId,
-          modelId: c.modelId,
-          content,
-          attachments,
-          compiledPrompt,
-          awaitingReply: true,
-          createdAt: now,
-        },
-      ],
-    }));
+    sendChatMessage(content, attachments, compiledPrompt);
   };
 
   const handleSubmitChatAssistantReply = (
     userMessageId: string,
     replyText: string
   ) => {
-    if (!activeChat) return;
-    const now = new Date().toISOString();
-    updateActiveChat((c) => ({
-      ...c,
-      updatedAt: now,
-      messages: [
-        ...c.messages.map((m) =>
-          m.id === userMessageId ? { ...m, awaitingReply: false } : m
-        ),
-        {
-          id: `reply-${Date.now().toString(36)}`,
-          role: 'assistant',
-          providerId: c.providerId,
-          modelId: c.modelId,
-          content: replyText,
-          attachments: [],
-          createdAt: now,
-        },
-      ],
-    }));
+    submitChatAssistantReply(userMessageId, replyText);
   };
 
   // --- Project Handlers ---
   const handleCreateProject = (project: ProjectWorkspace) => {
-    setProjects((prev) => [project, ...prev]);
-    setActiveProjectId(project.id);
+    createProject(project);
     setActiveTab('project');
     setActiveRun(null);
     setIsRunning(false);
@@ -368,13 +189,13 @@ export default function App() {
   };
 
   const handleSelectProject = (projectId: string) => {
-    setActiveProjectId(projectId);
+    selectProject(projectId);
     setActiveTab('project');
     setValidationErrors([]);
   };
 
   const handleSelectProjectTask = (projectId: string, taskId: string) => {
-    setActiveProjectId(projectId);
+    selectProject(projectId);
     setActiveTab('project');
     setValidationErrors([]);
     setSelectedTaskRequest((prev) => ({
@@ -382,91 +203,6 @@ export default function App() {
       taskId,
       nonce: (prev?.nonce ?? 0) + 1,
     }));
-  };
-
-  const handleDeleteProject = (projectId: string) => {
-    setProjects((prev) => {
-      if (prev.length <= 1) return prev;
-      const remaining = prev.filter((p) => p.id !== projectId);
-      if (activeProjectId === projectId) {
-        setActiveProjectId(remaining[0].id);
-      }
-      return remaining;
-    });
-  };
-
-  const handleUpdateActiveProject = (updates: Partial<ProjectWorkspace>) => {
-    const now = new Date().toISOString();
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === activeProject.id ? { ...p, ...updates, updatedAt: now } : p
-      )
-    );
-  };
-
-  // --- Skills & Connectors Handlers ---
-  const handleToggleSkill = (skillId: string) => {
-    setSkills((prev) =>
-      prev.map((s) => (s.id === skillId ? { ...s, enabled: !s.enabled } : s))
-    );
-  };
-
-  const handleAddSkill = (skill: WorkspaceSkill) => {
-    setSkills((prev) => [skill, ...prev]);
-    // Automatically enable in active project if enabled
-    if (skill.enabled) {
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === activeProject.id
-            ? { ...p, enabledSkillIds: [...p.enabledSkillIds, skill.id] }
-            : p
-        )
-      );
-    }
-  };
-
-  const handleDeleteSkill = (skillId: string) => {
-    setSkills((prev) => prev.filter((s) => s.id !== skillId));
-    setProjects((prev) =>
-      prev.map((p) => ({
-        ...p,
-        enabledSkillIds: p.enabledSkillIds.filter((id) => id !== skillId),
-      }))
-    );
-    setChats((prev) =>
-      prev.map((c) => ({
-        ...c,
-        activeSkillIds: c.activeSkillIds.filter((id) => id !== skillId),
-      }))
-    );
-  };
-
-  const handleUpdateConnector = (
-    connectorId: string,
-    updates: Partial<WorkspaceConnector>
-  ) => {
-    setConnectors((prev) =>
-      prev.map((c) => (c.id === connectorId ? { ...c, ...updates } : c))
-    );
-  };
-
-  const handleAddCustomConnector = (connector: WorkspaceConnector) => {
-    setConnectors((prev) => [connector, ...prev]);
-  };
-
-  const handleDeleteConnector = (connectorId: string) => {
-    setConnectors((prev) => prev.filter((c) => c.id !== connectorId));
-  };
-
-  const handleUpdatePlan = (id: ProviderId, updates: Partial<SubscribedPlan>) => {
-    setPlans((prev) =>
-      prev.map((plan) => (plan.id === id ? { ...plan, ...updates } : plan))
-    );
-  };
-
-  const handleImportRun = (imported: HarnessRun) => {
-    setRuns((prev) => [imported, ...prev.filter((r) => r.id !== imported.id)]);
-    setSelectedTraceRunId(imported.id);
   };
 
   // --- Multi-AI Project Relay & Local CLI Execution ---
@@ -492,56 +228,34 @@ export default function App() {
     output: string,
     skipped = false
   ) => {
-    setActiveRun((prev) => {
-      if (!prev) return prev;
-      const updated = submitRelayStepOutput(
-        prev,
-        stepId,
-        output,
-        activeProjectContext.contextDocs,
-        {
-          skipped,
-          replyLanguageDirective,
-        }
-      );
-      if (updated.status === 'completed') {
-        setIsRunning(false);
-        const stamped: HarnessRun = {
-          ...updated,
-          projectId: activeProject.id,
-        };
-        setRuns((existing) => [
-          stamped,
-          ...existing.filter((r) => r.id !== stamped.id),
-        ]);
-        setSelectedTraceRunId(stamped.id);
-        // Save final deliverable into Project Beta Artifacts automatically
-        if (stamped.finalOutput.trim()) {
-          const artifactTitle = `${activeProject.name} · Run ${stamped.id.slice(-4)}.md`;
-          setProjects((projList) =>
-            projList.map((p) =>
-              p.id === activeProject.id
-                ? {
-                    ...p,
-                    knowledgeItems: [
-                      {
-                        id: `art-${Date.now().toString(36)}`,
-                        title: artifactTitle,
-                        kind: 'artifact',
-                        content: stamped.finalOutput,
-                        includedInRuns: true,
-                        updatedAt: new Date().toISOString(),
-                      },
-                      ...p.knowledgeItems,
-                    ],
-                  }
-                : p
-            )
-          );
-        }
+    if (!activeRun) return;
+    const updated = submitRelayStepOutput(
+      activeRun,
+      stepId,
+      output,
+      activeProjectContext.contextDocs,
+      {
+        skipped,
+        replyLanguageDirective,
       }
-      return updated;
-    });
+    );
+    setActiveRun(updated);
+    if (updated.status === 'completed') {
+      setIsRunning(false);
+      const stamped: HarnessRun = {
+        ...updated,
+        projectId: activeProject.id,
+      };
+      upsertRun(stamped);
+      if (stamped.finalOutput.trim()) {
+        const artifactTitle = `${activeProject.name} · Run ${stamped.id.slice(-4)}.md`;
+        appendProjectArtifact(
+          activeProject.id,
+          artifactTitle,
+          stamped.finalOutput
+        );
+      }
+    }
   };
 
   const handleRunViaLocalCliBridge = async () => {
@@ -559,7 +273,7 @@ export default function App() {
     const startedAt = new Date().toISOString();
 
     let workingRun: HarnessRun = {
-      id: `cli-${Date.now().toString(36)}`,
+      id: createId('cli'),
       projectId: activeProject.id,
       presetName: preset.name,
       topology: preset.topology,
@@ -577,7 +291,10 @@ export default function App() {
     try {
       const response = await fetch(`${LOCAL_BRIDGE_URL}/run`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Tandem-Client': 'web-app',
+        },
         body: JSON.stringify({
           prompt: activeProject.brief.trim(),
           topology: preset.topology,
@@ -629,11 +346,7 @@ export default function App() {
             finalOutput: String(event.finalOutput ?? ''),
           };
           setActiveRun({ ...workingRun });
-          setRuns((prev) => [
-            workingRun,
-            ...prev.filter((r) => r.id !== workingRun.id),
-          ]);
-          setSelectedTraceRunId(workingRun.id);
+          upsertRun(workingRun);
         }
       };
 
@@ -742,7 +455,7 @@ export default function App() {
         activeChatId={activeChat?.id ?? null}
         onNewChat={handleNewChat}
         onSelectChat={handleSelectChat}
-        onDeleteChat={handleDeleteChat}
+        onDeleteChat={deleteChat}
         projects={projects}
         activeProjectId={activeProject.id}
         activeFocusedTaskId={
@@ -753,7 +466,7 @@ export default function App() {
         onOpenNewProjectModal={() => setNewProjectModalOpen(true)}
         onSelectProject={handleSelectProject}
         onSelectProjectTask={handleSelectProjectTask}
-        onDeleteProject={handleDeleteProject}
+        onDeleteProject={deleteProject}
         skills={skills}
         connectors={connectors}
         plans={plans}
@@ -842,6 +555,26 @@ export default function App() {
           </div>
         </header>
 
+        {storageWarning && (
+          <div
+            role="alert"
+            className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+              <span className="truncate">{storageWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={dismissStorageWarning}
+              aria-label="Dismiss storage warning"
+              className="rounded p-1 text-amber-700 hover:bg-amber-100 shrink-0"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
           {activeTab === 'chat' && (
             activeChat ? (
@@ -915,11 +648,11 @@ export default function App() {
               onCheckLocalBridge={checkLocalBridge}
               onOpenBridgeModal={() => setBridgeModalOpen(true)}
               validationErrors={validationErrors}
-              onUpdateProject={handleUpdateActiveProject}
+              onUpdateProject={updateActiveProject}
               onStartProjectRelay={() => void handleStartProjectRelay()}
               onStopHarness={handleStopHarness}
               onSubmitRelayStep={handleSubmitRelayStep}
-              onImportRun={handleImportRun}
+              onImportRun={upsertRun}
               onNavigatePlans={() => setActiveTab('plans')}
               externalFocusedTaskId={
                 selectedTaskRequest?.projectId === activeProject.id
@@ -937,18 +670,18 @@ export default function App() {
           {activeTab === 'skills' && (
             <SkillsView
               skills={skills}
-              onToggleSkill={handleToggleSkill}
-              onAddSkill={handleAddSkill}
-              onDeleteSkill={handleDeleteSkill}
+              onToggleSkill={toggleSkill}
+              onAddSkill={addSkill}
+              onDeleteSkill={deleteSkill}
             />
           )}
 
           {activeTab === 'connectors' && (
             <ConnectorsView
               connectors={connectors}
-              onUpdateConnector={handleUpdateConnector}
-              onAddCustomConnector={handleAddCustomConnector}
-              onDeleteConnector={handleDeleteConnector}
+              onUpdateConnector={updateConnector}
+              onAddCustomConnector={addCustomConnector}
+              onDeleteConnector={deleteConnector}
             />
           )}
 
@@ -956,7 +689,7 @@ export default function App() {
             <SubscribedPlansView
               plans={plans}
               bridgeHealth={bridgeHealth}
-              onUpdatePlan={handleUpdatePlan}
+              onUpdatePlan={updatePlan}
               onCheckLocalBridge={checkLocalBridge}
               onOpenBridgeModal={() => setBridgeModalOpen(true)}
             />
@@ -966,8 +699,8 @@ export default function App() {
             <RunTracesView
               runs={runs}
               selectedRunId={selectedTraceRunId}
-              onSelectRun={setSelectedTraceRunId}
-              onImportRun={handleImportRun}
+              onSelectRun={selectTraceRun}
+              onImportRun={upsertRun}
             />
           )}
         </main>

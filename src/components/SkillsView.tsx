@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { GITHUB_SKILL_DIRECTORY } from '../data/workspaceSeeds';
+import { createId } from '../lib/id';
 import { useLanguage } from '../lib/LanguageContext';
 import { useWorkspaceText } from '../lib/workspaceI18n';
 import {
@@ -133,7 +134,7 @@ export function SkillsView({
       return;
     }
     const newSkill: WorkspaceSkill = {
-      id: `skill-gh-${Date.now().toString(36)}`,
+      id: createId('skill-gh'),
       name: ghDraftName.trim(),
       description: `Imported from GitHub (${ghParsedMeta?.author ?? ghUrl.trim()})`,
       category: 'coding',
@@ -159,7 +160,7 @@ export function SkillsView({
   ) => {
     const parsed = parseGitHubSkillUrl(item.repoPath);
     const newSkill: WorkspaceSkill = {
-      id: `skill-gh-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      id: createId('skill-gh'),
       name: item.name,
       description: item.description,
       category: item.category,
@@ -220,7 +221,7 @@ export function SkillsView({
       });
 
     const newSkill: WorkspaceSkill = {
-      id: `skill-ai-${Date.now().toString(36)}`,
+      id: createId('skill-ai'),
       name: aiName.trim(),
       description:
         aiGoal.trim() || 'Custom AI-authored skill for your personal workspace.',

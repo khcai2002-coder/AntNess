@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FolderPlus, X } from 'lucide-react';
+import { createId } from '../lib/id';
 import { useLanguage } from '../lib/LanguageContext';
 import { useWorkspaceText } from '../lib/workspaceI18n';
 import type {
@@ -51,11 +52,11 @@ export function NewProjectModal({
         : 'Claude Sonnet 4.5');
 
   const buildAgents = (tpl: TeamTemplateId): HarnessAgent[] => {
-    const ts = Date.now().toString(36);
+    const batchId = createId('ag');
     if (tpl === 'debate') {
       return [
         {
-          id: `ag-${ts}-1`,
+          id: `${batchId}-1`,
           name: 'Lead Proposer',
           role: 'Proposer (ChatGPT Plus)',
           providerId: 'chatgpt',
@@ -67,7 +68,7 @@ export function NewProjectModal({
           enabled: true,
         },
         {
-          id: `ag-${ts}-2`,
+          id: `${batchId}-2`,
           name: 'Red-Team Critic',
           role: 'Critic (Claude Pro)',
           providerId: 'claude',
@@ -79,7 +80,7 @@ export function NewProjectModal({
           enabled: true,
         },
         {
-          id: `ag-${ts}-3`,
+          id: `${batchId}-3`,
           name: 'Final Arbitrator',
           role: 'Judge (Gemini Pro)',
           providerId: 'gemini',
@@ -96,7 +97,7 @@ export function NewProjectModal({
     if (tpl === 'council') {
       return [
         {
-          id: `ag-${ts}-1`,
+          id: `${batchId}-1`,
           name: 'Architecture Analyst',
           role: 'Systems Panelist (Gemini Pro)',
           providerId: 'gemini',
@@ -108,7 +109,7 @@ export function NewProjectModal({
           enabled: true,
         },
         {
-          id: `ag-${ts}-2`,
+          id: `${batchId}-2`,
           name: 'Implementation Specialist',
           role: 'Code Panelist (ChatGPT Plus)',
           providerId: 'chatgpt',
@@ -120,7 +121,7 @@ export function NewProjectModal({
           enabled: true,
         },
         {
-          id: `ag-${ts}-3`,
+          id: `${batchId}-3`,
           name: 'Council Judge',
           role: 'Consensus Synthesizer (Claude Pro)',
           providerId: 'claude',
@@ -136,7 +137,7 @@ export function NewProjectModal({
     }
     return [
       {
-        id: `ag-${ts}-1`,
+        id: `${batchId}-1`,
         name: 'Product & Architecture Planner',
         role: 'Planner (Gemini Pro)',
         providerId: 'gemini',
@@ -148,7 +149,7 @@ export function NewProjectModal({
         enabled: true,
       },
       {
-        id: `ag-${ts}-2`,
+        id: `${batchId}-2`,
         name: 'Full-Stack Code Builder',
         role: 'Builder (ChatGPT Plus)',
         providerId: 'chatgpt',
@@ -160,7 +161,7 @@ export function NewProjectModal({
         enabled: true,
       },
       {
-        id: `ag-${ts}-3`,
+        id: `${batchId}-3`,
         name: 'UX & Code Review Judge',
         role: 'Reviewer (Claude Pro)',
         providerId: 'claude',
@@ -184,7 +185,7 @@ export function NewProjectModal({
 
     const now = new Date().toISOString();
     const agents = buildAgents(template);
-    const projectId = `proj-${Date.now().toString(36)}`;
+    const projectId = createId('proj');
 
     const newProject: ProjectWorkspace = {
       id: projectId,

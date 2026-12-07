@@ -72,7 +72,7 @@ export function RunTracesView({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `tandem-run-${run.id}.md`;
+    link.download = `antness-run-${run.id}.md`;
     link.click();
     URL.revokeObjectURL(url);
   };

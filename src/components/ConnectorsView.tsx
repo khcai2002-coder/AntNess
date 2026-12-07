@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { createId } from '../lib/id';
 import { useLanguage } from '../lib/LanguageContext';
 import { useWorkspaceText } from '../lib/workspaceI18n';
 import type {
@@ -101,7 +102,7 @@ export function ConnectorsView({
       return;
     }
     const nextConn: WorkspaceConnector = {
-      id: `conn-custom-${Date.now().toString(36)}`,
+      id: createId('conn-custom'),
       name: customName.trim(),
       slug: customName.trim().toLowerCase().replace(/\s+/g, '-'),
       category: 'custom',

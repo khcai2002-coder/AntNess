@@ -5,48 +5,22 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import {
+  CLI_ADAPTERS,
+  MAX_PROMPT_LENGTH,
+  MODEL_ID_REGEX,
+  validateCliExecRequest,
+  type AllowedProvider,
+} from './src/lib/serverSecurity.ts';
 
 const execFileAsync = promisify(execFile);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '127.0.0.1';
 const IS_PROD = process.env.NODE_ENV === 'production';
-
-type AllowedProvider = 'claude' | 'chatgpt' | 'gemini' | 'copilot' | 'ollama';
-
-const MODEL_ID_REGEX = /^[a-zA-Z0-9._:/-]{1,80}$/;
-const MAX_PROMPT_LENGTH = 120_000;
-
-const CLI_ADAPTERS: Record<
-  AllowedProvider,
-  { bin: string; buildArgs: (prompt: string, modelId?: string) => string[] }
-> = {
-  claude: {
-    bin: 'claude',
-    buildArgs: (prompt) => ['-p', prompt],
-  },
-  chatgpt: {
-    bin: 'codex',
-    buildArgs: (prompt) => ['exec', prompt],
-  },
-  gemini: {
-    bin: 'gemini',
-    buildArgs: (prompt) => ['-p', prompt],
-  },
-  copilot: {
-    bin: 'gh',
-    buildArgs: (prompt) => ['copilot', 'explain', prompt],
-  },
-  ollama: {
-    bin: 'ollama',
-    buildArgs: (prompt, modelId) => [
-      'run',
-      modelId && MODEL_ID_REGEX.test(modelId) ? modelId : 'qwen2.5-coder:32b',
-      prompt,
-    ],
-  },
-};
+const ALLOW_HOST_CLI_EXEC = process.env.ALLOW_HOST_CLI_EXEC === 'true';
 
 let cachedCliStatus: {
   checkedAt: number;
@@ -98,6 +72,15 @@ async function startServer(): Promise<void> {
 
   // Auto-detect locally installed subscription CLIs on the host machine
   app.get('/api/automation/status', async (_req: Request, res: Response) => {
+    if (IS_PROD && !ALLOW_HOST_CLI_EXEC) {
+      res.json({
+        ok: true,
+        source: 'host_server',
+        detectedClis: {},
+        checkedAt: new Date().toISOString(),
+      });
+      return;
+    }
     try {
       const detectedClis = await detectHostClis();
       res.json({
@@ -113,8 +96,15 @@ async function startServer(): Promise<void> {
 
   // Secure allowlisted local CLI execution for automated single-turn & relay dispatch
   app.post('/api/automation/cli-exec', async (req: Request, res: Response) => {
-    if (req.header('X-Tandem-Client') !== 'web-app') {
-      res.status(403).json({ ok: false, error: 'Missing required client header.' });
+    const authCheck = validateCliExecRequest({
+      origin: req.header('Origin'),
+      host: req.header('Host'),
+      clientHeader: req.header('X-Tandem-Client'),
+      isProd: IS_PROD,
+      allowProdCliExec: ALLOW_HOST_CLI_EXEC,
+    });
+    if (!authCheck.ok) {
+      res.status(authCheck.status).json({ ok: false, error: authCheck.error });
       return;
     }
 
@@ -136,12 +126,13 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const adapter = CLI_ADAPTERS[providerId as AllowedProvider];
-    const installed = await isBinaryInstalled(adapter.bin);
-    if (!installed) {
+    const typedProvider = providerId as AllowedProvider;
+    const adapter = CLI_ADAPTERS[typedProvider];
+    const detectedClis = await detectHostClis();
+    if (!detectedClis[typedProvider]) {
       res.status(404).json({
         ok: false,
-        error: `CLI "${adapter.bin}" is not installed on this host. Run tandem-runner.mjs on your laptop or install the Chrome extension.`,
+        error: `CLI "${adapter.bin}" is not installed on this host. Run antness-runner.mjs on your laptop or install the Chrome extension.`,
       });
       return;
     }
@@ -191,8 +182,8 @@ async function startServer(): Promise<void> {
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`AntNess (Personal Subscription Mode) listening on http://0.0.0.0:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`AntNess (Personal Subscription Mode) listening on http://${HOST}:${PORT}`);
   });
 }
 

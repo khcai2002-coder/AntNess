@@ -1,4 +1,5 @@
 import { LOCAL_BRIDGE_URL } from './harnessEngine';
+import { createId } from './id';
 import type {
   AutomationChannel,
   AutomationStatusSnapshot,
@@ -154,7 +155,7 @@ export function pingBrowserExtension(timeoutMs = 700): Promise<{
     return Promise.resolve({ installed: false, detectedWebTabs: {} });
   }
   return new Promise((resolve) => {
-    const requestId = `ping-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const requestId = createId('ping');
     let settled = false;
 
     const handleMessage = (event: MessageEvent) => {
@@ -311,7 +312,7 @@ export function dispatchViaBrowserExtension(args: {
   const timeoutMs = args.timeoutMs ?? 120000;
   const startedAt = Date.now();
   return new Promise((resolve) => {
-    const requestId = `disp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const requestId = createId('disp');
     let settled = false;
 
     const handleMessage = (event: MessageEvent) => {

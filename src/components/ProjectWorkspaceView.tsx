@@ -16,6 +16,7 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
+import { createId } from '../lib/id';
 import { useLanguage } from '../lib/LanguageContext';
 import { useWorkspaceText } from '../lib/workspaceI18n';
 import {
@@ -138,7 +139,7 @@ export function ProjectWorkspaceView({
   const handleAddAgent = (agentInput: Omit<HarnessAgent, 'id'>) => {
     const nextAgent: HarnessAgent = {
       ...agentInput,
-      id: `ag-${Date.now().toString(36)}`,
+      id: createId('ag'),
     };
     onUpdateProject({ agents: [...project.agents, nextAgent] });
   };
@@ -179,7 +180,7 @@ export function ProjectWorkspaceView({
             ? reader.result.slice(0, 12000)
             : `Uploaded binary reference file: ${file.name}`;
         const item: ProjectKnowledgeItem = {
-          id: `kn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+          id: createId('kn'),
           title: file.name,
           kind: 'file',
           content: text,
@@ -206,7 +207,7 @@ export function ProjectWorkspaceView({
         return;
       }
       const item: ProjectKnowledgeItem = {
-        id: `kn-${Date.now().toString(36)}`,
+        id: createId('kn'),
         title: knTitle.trim() || normalized.label,
         kind: 'link',
         url: normalized.url,
@@ -221,7 +222,7 @@ export function ProjectWorkspaceView({
         return;
       }
       const item: ProjectKnowledgeItem = {
-        id: `kn-${Date.now().toString(36)}`,
+        id: createId('kn'),
         title: knTitle.trim(),
         kind: 'note',
         content: knContent.trim(),
@@ -338,7 +339,7 @@ export function ProjectWorkspaceView({
     onUpdateProject({
       knowledgeItems: [
         {
-          id: `art-${Date.now().toString(36)}`,
+          id: createId('art'),
           title,
           kind: 'artifact',
           content,

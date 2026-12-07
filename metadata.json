@@ -1,5 +1,5 @@
 {
-  "name": "Tandem Harness",
+  "name": "AntNess",
   "description": "Multi-AI orchestration harness that connects subscribed AI plans so specialized models plan, critique, and synthesize work together.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

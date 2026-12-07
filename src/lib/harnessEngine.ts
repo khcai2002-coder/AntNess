@@ -9,6 +9,7 @@ import type {
   SubscribedPlan,
   TopologyMode,
 } from '../types/harness';
+import { createId } from './id';
 
 export interface ValidationResult {
   valid: boolean;
@@ -316,7 +317,7 @@ export function createRelayRunSession(
   const stages = buildExecutionPlan(preset.agents, preset.topology, preset.maxRounds);
   const agentById = new Map(preset.agents.map((a) => [a.id, a]));
   const planById = new Map(plans.map((p) => [p.id, p]));
-  const runId = `relay-${Date.now().toString(36)}`;
+  const runId = createId('relay');
   const startedAt = new Date().toISOString();
 
   const steps: StepExecution[] = [];
@@ -541,23 +542,35 @@ export function buildLocalRunnerScript(): string {
  */
 import http from 'node:http';
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
-const PORT = 4177;
+const PORT = Number(process.env.ANTNESS_BRIDGE_PORT || 4177);
+const MAX_BODY_BYTES = 512 * 1024;
+const MAX_PROMPT_LENGTH = 120000;
+const MODEL_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,79}$/;
 
 const CLI_ADAPTERS = {
-  claude: { bin: 'claude', buildArgs: (prompt) => ['-p', prompt] },
-  chatgpt: { bin: 'codex', buildArgs: (prompt) => ['exec', prompt] },
-  gemini: { bin: 'gemini', buildArgs: (prompt) => ['-p', prompt] },
-  copilot: { bin: 'gh', buildArgs: (prompt) => ['copilot', 'explain', prompt] },
-  ollama: { bin: 'ollama', buildArgs: (prompt, model) => ['run', model || 'qwen2.5-coder:32b', prompt] },
+  claude: { bin: 'claude', buildArgs: (prompt) => ['-p', '--', prompt] },
+  chatgpt: { bin: 'codex', buildArgs: (prompt) => ['exec', '--', prompt] },
+  gemini: { bin: 'gemini', buildArgs: (prompt) => ['-p', '--', prompt] },
+  copilot: { bin: 'gh', buildArgs: (prompt) => ['copilot', 'explain', '--', prompt] },
+  ollama: {
+    bin: 'ollama',
+    buildArgs: (prompt, model) => [
+      'run',
+      model && MODEL_ID_REGEX.test(model) ? model : 'qwen2.5-coder:32b',
+      '--',
+      prompt,
+    ],
+  },
 };
 
 async function isBinaryAvailable(bin) {
   try {
-    await execFileAsync(process.platform === 'win32' ? 'where' : 'which', [bin], { timeout: 3000 });
+    await execFileAsync(process.platform === 'win32' ? 'where' : 'which', [bin], { timeout: 3000, shell: false });
     return true;
   } catch {
     return false;
@@ -577,14 +590,19 @@ async function runSubscriptionCli(providerId, modelId, promptText) {
   if (!adapter) {
     throw new Error(\`No local subscription CLI adapter for "\${providerId}". Use Web Tab Relay for this plan.\`);
   }
+  const cleanModelId = typeof modelId === 'string' ? modelId.trim() : '';
+  if (cleanModelId && !MODEL_ID_REGEX.test(cleanModelId)) {
+    throw new Error('Invalid model identifier.');
+  }
   const available = await isBinaryAvailable(adapter.bin);
   if (!available) {
     throw new Error(\`CLI "\${adapter.bin}" not found in PATH. Install and sign in with your subscription first.\`);
   }
-  const args = adapter.buildArgs(promptText, modelId);
+  const args = adapter.buildArgs(promptText, cleanModelId || undefined);
   const { stdout } = await execFileAsync(adapter.bin, args, {
     timeout: 180000,
     maxBuffer: 10 * 1024 * 1024,
+    shell: false,
   });
   const output = (stdout || '').trim();
   if (!output) {
@@ -617,14 +635,75 @@ function assemblePrompt(taskBrief, agent, contextDocs, completedSteps, stageLabe
 function isAllowedOrigin(origin) {
   if (!origin) return false;
   return (
-    /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(origin) ||
-    /^https:\\/\\/[a-z0-9-]+\\.run\\.app$/.test(origin)
+    /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(origin) ||
+    /^https:\\/\\/[a-z0-9-]+\\.run\\.app$/i.test(origin)
   );
+}
+
+function requireTrustedBrowserRequest(req, res) {
+  const origin = String(req.headers.origin || '');
+  if (!isAllowedOrigin(origin)) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: false, error: 'Forbidden: untrusted or missing Origin.' }));
+    return false;
+  }
+  if (req.headers['x-tandem-client'] !== 'web-app') {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: false, error: 'Forbidden: missing required X-Tandem-Client header.' }));
+    return false;
+  }
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    res.writeHead(415, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: false, error: 'Content-Type must be application/json.' }));
+    return false;
+  }
+  return true;
+}
+
+function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let totalBytes = 0;
+    let settled = false;
+    req.on('data', (chunk) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+      if (totalBytes > maxBytes) {
+        settled = true;
+        chunks.length = 0;
+        req.pause();
+        const err = new Error('Request body exceeds 512 KB limit.');
+        err.statusCode = 413;
+        reject(err);
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve(JSON.parse(raw || '{}'));
+      } catch {
+        const err = new Error('Invalid JSON payload.');
+        err.statusCode = 400;
+        reject(err);
+      }
+    });
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+  });
 }
 
 function startBridgeServer() {
   const server = http.createServer(async (req, res) => {
-    const origin = req.headers.origin || '';
+    const origin = String(req.headers.origin || '');
     if (isAllowedOrigin(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
@@ -633,12 +712,22 @@ function startBridgeServer() {
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Tandem-Client');
 
     if (req.method === 'OPTIONS') {
+      if (origin && !isAllowedOrigin(origin)) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
       res.writeHead(204);
       res.end();
       return;
     }
 
     if (req.method === 'GET' && req.url === '/health') {
+      if (origin && !isAllowedOrigin(origin)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Forbidden: untrusted Origin.' }));
+        return;
+      }
       const detectedClis = await detectClis();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, detectedClis, checkedAt: new Date().toISOString() }));
@@ -646,125 +735,158 @@ function startBridgeServer() {
     }
 
     if (req.method === 'POST' && req.url === '/chat') {
-      let body = '';
-      req.on('data', (chunk) => { body += chunk; });
-      req.on('end', async () => {
-        const startedAt = Date.now();
-        try {
-          const payload = JSON.parse(body || '{}');
-          const providerId = typeof payload.providerId === 'string' ? payload.providerId : '';
-          const modelId = typeof payload.modelId === 'string' ? payload.modelId : '';
-          const promptText = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
-          if (!promptText || promptText.length > 120000) {
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ok: false, error: 'Invalid prompt length.' }));
-            return;
+      if (!requireTrustedBrowserRequest(req, res)) return;
+      const startedAt = Date.now();
+      let payload;
+      try {
+        payload = await readJsonBody(req);
+      } catch (err) {
+        const status = (err && typeof err === 'object' && 'statusCode' in err ? err.statusCode : 400) || 400;
+        res.writeHead(status, {
+          'Content-Type': 'application/json',
+          ...(status === 413 ? { Connection: 'close' } : {}),
+        });
+        res.end(
+          JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'Invalid request body.' }),
+          () => {
+            if (status === 413) req.destroy();
           }
-          const output = await runSubscriptionCli(providerId, modelId, promptText);
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true, providerId, output, durationMs: Date.now() - startedAt }));
-        } catch (err) {
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+        );
+        return;
+      }
+
+      try {
+        const providerId = typeof payload.providerId === 'string' ? payload.providerId : '';
+        const modelId = typeof payload.modelId === 'string' ? payload.modelId : '';
+        const promptText = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
+        if (!promptText || promptText.length > MAX_PROMPT_LENGTH) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: 'Invalid prompt length.' }));
+          return;
         }
-      });
+        const output = await runSubscriptionCli(providerId, modelId, promptText);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, providerId, output, durationMs: Date.now() - startedAt }));
+      } catch (err) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+      }
       return;
     }
 
     if (req.method === 'POST' && req.url === '/run') {
-      let body = '';
-      req.on('data', (chunk) => { body += chunk; });
-      req.on('end', async () => {
-        try {
-          const payload = JSON.parse(body);
-          const { prompt, topology, stages, agents, contextDocs, replyLanguageDirective } = payload;
-          const agentById = new Map(agents.map((a) => [a.id, a]));
-          const runId = 'cli-' + Date.now().toString(36);
-          const startedAtMs = Date.now();
-
-          res.writeHead(200, {
-            'Content-Type': 'application/x-ndjson; charset=utf-8',
-            'Cache-Control': 'no-cache',
-          });
-          const emit = (obj) => res.write(JSON.stringify(obj) + '\\n');
-          emit({ type: 'run_start', runId, startedAt: new Date(startedAtMs).toISOString() });
-
-          const completedSteps = [];
-          for (const stage of stages) {
-            const stageAgents = stage.agentIds.map((id) => agentById.get(id)).filter(Boolean);
-            const execAgent = async (agent) => {
-              const stepId = \`\${runId}-s\${stage.stageIndex}-r\${stage.round}-\${agent.id}\`;
-              const stepStart = Date.now();
-              const handoffPrompt = assemblePrompt(prompt, agent, contextDocs, completedSteps, stage.label, stage.round, topology, replyLanguageDirective);
-              const baseStep = {
-                stepId,
-                agentId: agent.id,
-                agentName: agent.name,
-                role: agent.role,
-                stageIndex: stage.stageIndex,
-                stageLabel: stage.label,
-                round: stage.round,
-                providerId: agent.providerId,
-                modelId: agent.modelId,
-                handoffPolicy: agent.handoffPolicy,
-                systemPrompt: agent.systemPrompt,
-                connectionMode: 'local_cli',
-                handoffPrompt,
-                status: 'running',
-                output: '',
-                startedAt: new Date(stepStart).toISOString(),
-                estimatedTokens: 0,
-              };
-              emit({ type: 'step_start', step: baseStep });
-              try {
-                const output = await runSubscriptionCli(agent.providerId, agent.modelId, handoffPrompt);
-                const finished = {
-                  ...baseStep,
-                  status: 'completed',
-                  output,
-                  completedAt: new Date().toISOString(),
-                  durationMs: Date.now() - stepStart,
-                  estimatedTokens: Math.ceil(output.length / 4),
-                };
-                emit({ type: 'step_complete', step: finished });
-                return finished;
-              } catch (err) {
-                const errored = {
-                  ...baseStep,
-                  status: 'error',
-                  error: err instanceof Error ? err.message : String(err),
-                  completedAt: new Date().toISOString(),
-                  durationMs: Date.now() - stepStart,
-                };
-                emit({ type: 'step_error', step: errored });
-                return errored;
-              }
-            };
-
-            const results = stage.parallel
-              ? await Promise.all(stageAgents.map(execAgent))
-              : [];
-            if (!stage.parallel) {
-              for (const agent of stageAgents) results.push(await execAgent(agent));
-            }
-            completedSteps.push(...results);
+      if (!requireTrustedBrowserRequest(req, res)) return;
+      let payload;
+      try {
+        payload = await readJsonBody(req);
+      } catch (err) {
+        const status = (err && typeof err === 'object' && 'statusCode' in err ? err.statusCode : 400) || 400;
+        res.writeHead(status, {
+          'Content-Type': 'application/json',
+          ...(status === 413 ? { Connection: 'close' } : {}),
+        });
+        res.end(
+          JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'Invalid request body.' }),
+          () => {
+            if (status === 413) req.destroy();
           }
+        );
+        return;
+      }
 
-          const lastDone = [...completedSteps].reverse().find((s) => s.status === 'completed');
-          emit({
-            type: 'run_complete',
-            runId,
-            status: lastDone ? 'completed' : 'error',
-            completedAt: new Date().toISOString(),
-            totalDurationMs: Date.now() - startedAtMs,
-            finalOutput: lastDone?.output || '',
-          });
-          res.end();
-        } catch (err) {
+      try {
+        const { prompt, topology, stages, agents, contextDocs, replyLanguageDirective } = payload || {};
+        if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > MAX_PROMPT_LENGTH || !Array.isArray(stages) || !Array.isArray(agents)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+          res.end(JSON.stringify({ ok: false, error: 'Invalid run payload.' }));
+          return;
         }
-      });
+        const agentById = new Map(agents.map((a) => [a.id, a]));
+        const runId = 'cli-' + randomUUID().replace(/-/g, '').slice(0, 12);
+        const startedAtMs = Date.now();
+
+        res.writeHead(200, {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-cache',
+        });
+        const emit = (obj) => res.write(JSON.stringify(obj) + '\\n');
+        emit({ type: 'run_start', runId, startedAt: new Date(startedAtMs).toISOString() });
+
+        const completedSteps = [];
+        for (const stage of stages) {
+          const stageAgents = (stage.agentIds || []).map((id) => agentById.get(id)).filter(Boolean);
+          const execAgent = async (agent) => {
+            const stepId = \`\${runId}-s\${stage.stageIndex}-r\${stage.round}-\${agent.id}\`;
+            const stepStart = Date.now();
+            const handoffPrompt = assemblePrompt(prompt, agent, contextDocs, completedSteps, stage.label, stage.round, topology, replyLanguageDirective);
+            const baseStep = {
+              stepId,
+              agentId: agent.id,
+              agentName: agent.name,
+              role: agent.role,
+              stageIndex: stage.stageIndex,
+              stageLabel: stage.label,
+              round: stage.round,
+              providerId: agent.providerId,
+              modelId: agent.modelId,
+              handoffPolicy: agent.handoffPolicy,
+              systemPrompt: agent.systemPrompt,
+              connectionMode: 'local_cli',
+              handoffPrompt,
+              status: 'running',
+              output: '',
+              startedAt: new Date(stepStart).toISOString(),
+              estimatedTokens: 0,
+            };
+            emit({ type: 'step_start', step: baseStep });
+            try {
+              const output = await runSubscriptionCli(agent.providerId, agent.modelId, handoffPrompt);
+              const finished = {
+                ...baseStep,
+                status: 'completed',
+                output,
+                completedAt: new Date().toISOString(),
+                durationMs: Date.now() - stepStart,
+                estimatedTokens: Math.ceil(output.length / 4),
+              };
+              emit({ type: 'step_complete', step: finished });
+              return finished;
+            } catch (err) {
+              const errored = {
+                ...baseStep,
+                status: 'error',
+                error: err instanceof Error ? err.message : String(err),
+                completedAt: new Date().toISOString(),
+                durationMs: Date.now() - stepStart,
+              };
+              emit({ type: 'step_error', step: errored });
+              return errored;
+            }
+          };
+
+          const results = stage.parallel
+            ? await Promise.all(stageAgents.map(execAgent))
+            : [];
+          if (!stage.parallel) {
+            for (const agent of stageAgents) results.push(await execAgent(agent));
+          }
+          completedSteps.push(...results);
+        }
+
+        const lastDone = [...completedSteps].reverse().find((s) => s.status === 'completed');
+        emit({
+          type: 'run_complete',
+          runId,
+          status: lastDone ? 'completed' : 'error',
+          completedAt: new Date().toISOString(),
+          totalDurationMs: Date.now() - startedAtMs,
+          finalOutput: lastDone?.output || '',
+        });
+        res.end();
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+      }
       return;
     }
 
@@ -830,7 +952,7 @@ async function runHeadlessManifest(filePath) {
   }
 
   const out = {
-    id: 'cli-import-' + Date.now().toString(36),
+    id: 'cli-import-' + randomUUID().replace(/-/g, '').slice(0, 12),
     presetName: manifest.harness.name,
     topology: manifest.harness.topology,
     executionMode: 'local_cli',
@@ -871,7 +993,7 @@ export function parseImportedRunJson(rawJson: string): HarnessRun {
     throw new Error('Invalid run JSON: expected an AntNess run file containing prompt and steps.');
   }
   return {
-    id: String(parsed.id || `import-${Date.now().toString(36)}`),
+    id: String(parsed.id || createId('import')),
     presetName: String(parsed.presetName || 'Imported Subscription Run'),
     topology: parsed.topology || 'sequential',
     executionMode: parsed.executionMode || 'local_cli',

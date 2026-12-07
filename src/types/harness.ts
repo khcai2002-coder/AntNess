@@ -182,6 +182,7 @@ export interface ChatAttachment {
   mimeType?: string;
   sizeBytes?: number;
   previewUrl?: string; // Data URL for uploaded photos
+  previewStripped?: boolean; // Set when oversized preview data was omitted during storage compaction
   textContent?: string; // Extracted text for uploaded code/markdown/text files
   url?: string; // Reference URL for links
 }

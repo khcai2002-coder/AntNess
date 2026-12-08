@@ -552,16 +552,61 @@ const MAX_BODY_BYTES = 512 * 1024;
 const MAX_PROMPT_LENGTH = 120000;
 const MODEL_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,79}$/;
 
+const CLI_MODEL_ALIASES = {
+  'Claude Sonnet 4.5': 'sonnet',
+  'Claude Opus 4.1': 'opus',
+  'Claude Haiku 3.5': 'haiku',
+  'GPT-4o': 'gpt-4o',
+  'o3-mini High': 'o3-mini',
+  'Gemini Pro (Web / CLI)': 'gemini-2.5-pro',
+  'Gemini Flash (Web / CLI)': 'gemini-2.5-flash',
+};
+const NON_FLAG_DISPLAY_MODELS = new Set(['GPT-4.1 / o3', 'Copilot Workspace Agent']);
+
+function isAcceptedModelInput(modelId) {
+  const trimmed = String(modelId || '').trim();
+  if (!trimmed) return true;
+  if (trimmed in CLI_MODEL_ALIASES || NON_FLAG_DISPLAY_MODELS.has(trimmed)) return true;
+  return MODEL_ID_REGEX.test(trimmed);
+}
+
+function resolveCliModelFlag(providerId, modelId) {
+  const trimmed = String(modelId || '').trim();
+  if (!trimmed) return undefined;
+  if (trimmed in CLI_MODEL_ALIASES) return CLI_MODEL_ALIASES[trimmed];
+  if (NON_FLAG_DISPLAY_MODELS.has(trimmed)) return undefined;
+  if (!MODEL_ID_REGEX.test(trimmed) || providerId === 'copilot') return undefined;
+  return trimmed;
+}
+
 const CLI_ADAPTERS = {
-  claude: { bin: 'claude', buildArgs: (prompt) => ['-p', '--', prompt] },
-  chatgpt: { bin: 'codex', buildArgs: (prompt) => ['exec', '--', prompt] },
-  gemini: { bin: 'gemini', buildArgs: (prompt) => ['-p', '--', prompt] },
+  claude: {
+    bin: 'claude',
+    buildArgs: (prompt, model) => {
+      const m = resolveCliModelFlag('claude', model);
+      return m ? ['-p', '--model', m, '--', prompt] : ['-p', '--', prompt];
+    },
+  },
+  chatgpt: {
+    bin: 'codex',
+    buildArgs: (prompt, model) => {
+      const m = resolveCliModelFlag('chatgpt', model);
+      return m ? ['exec', '--model', m, '--', prompt] : ['exec', '--', prompt];
+    },
+  },
+  gemini: {
+    bin: 'gemini',
+    buildArgs: (prompt, model) => {
+      const m = resolveCliModelFlag('gemini', model);
+      return m ? ['-m', m, '-p', '--', prompt] : ['-p', '--', prompt];
+    },
+  },
   copilot: { bin: 'gh', buildArgs: (prompt) => ['copilot', 'explain', '--', prompt] },
   ollama: {
     bin: 'ollama',
     buildArgs: (prompt, model) => [
       'run',
-      model && MODEL_ID_REGEX.test(model) ? model : 'qwen2.5-coder:32b',
+      resolveCliModelFlag('ollama', model) || 'qwen2.5-coder:32b',
       '--',
       prompt,
     ],
@@ -591,7 +636,7 @@ async function runSubscriptionCli(providerId, modelId, promptText) {
     throw new Error(\`No local subscription CLI adapter for "\${providerId}". Use Web Tab Relay for this plan.\`);
   }
   const cleanModelId = typeof modelId === 'string' ? modelId.trim() : '';
-  if (cleanModelId && !MODEL_ID_REGEX.test(cleanModelId)) {
+  if (cleanModelId && !isAcceptedModelInput(cleanModelId)) {
     throw new Error('Invalid model identifier.');
   }
   const available = await isBinaryAvailable(adapter.bin);

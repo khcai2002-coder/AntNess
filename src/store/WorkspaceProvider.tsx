@@ -47,6 +47,7 @@ interface WorkspaceContextValue extends WorkspaceState {
   activeProject: ProjectWorkspace;
   activeChat: ChatSession | null;
   storageWarning: string | null;
+  storageBackend: 'sqlite' | 'local';
   dismissStorageWarning: () => void;
   dispatch: React.Dispatch<WorkspaceAction>;
   createNewChat: (title: string) => void;
@@ -129,6 +130,9 @@ function loadInitialState(): WorkspaceState {
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(workspaceReducer, undefined, loadInitialState);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [storageBackend, setStorageBackend] = useState<'sqlite' | 'local'>('local');
+  const serverReadyRef = useRef(false);
+  const skipNextServerSyncRef = useRef(false);
 
   const handleStorageWarning = useCallback((msg: string) => {
     setStorageWarning(msg);
@@ -170,6 +174,116 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useDebouncedPersist(STORAGE_KEYS.projects, state.projects, projectPersistOpts);
   useDebouncedPersist(STORAGE_KEYS.chats, slicedChats, chatPersistOpts);
   useDebouncedPersist(STORAGE_KEYS.runs, slicedRuns, defaultPersistOpts);
+
+  // Hydrate from server SQLite on mount or migrate initial local state
+  const stateSnapshotRef = useRef({
+    plans: state.plans,
+    skills: state.skills,
+    connectors: state.connectors,
+    projects: state.projects,
+    chats: slicedChats,
+    runs: slicedRuns,
+  });
+  stateSnapshotRef.current = {
+    plans: state.plans,
+    skills: state.skills,
+    connectors: state.connectors,
+    projects: state.projects,
+    chats: slicedChats,
+    runs: slicedRuns,
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncInitialWithSqlite = async () => {
+      try {
+        const res = await fetch('/api/workspace/state', {
+          headers: { 'X-Tandem-Client': 'web-app' },
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          ok?: boolean;
+          data?: Partial<WorkspaceState>;
+        };
+        if (!json.ok || cancelled) return;
+
+        serverReadyRef.current = true;
+        setStorageBackend('sqlite');
+
+        const data = json.data ?? {};
+        const hasServerData =
+          Array.isArray(data.projects) && data.projects.length > 0;
+
+        if (hasServerData) {
+          skipNextServerSyncRef.current = true;
+          dispatch({ type: 'HYDRATE_FROM_SERVER', state: data });
+          if (data.plans) safeWriteStorage(STORAGE_KEYS.plans, data.plans);
+          if (data.skills) safeWriteStorage(STORAGE_KEYS.skills, data.skills);
+          if (data.connectors) safeWriteStorage(STORAGE_KEYS.connectors, data.connectors);
+          if (data.projects) {
+            safeWriteStorage(STORAGE_KEYS.projects, data.projects, projectPersistOpts);
+          }
+          if (data.chats) {
+            safeWriteStorage(STORAGE_KEYS.chats, data.chats, chatPersistOpts);
+          }
+          if (data.runs) safeWriteStorage(STORAGE_KEYS.runs, data.runs);
+        } else {
+          await fetch('/api/workspace/state', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Tandem-Client': 'web-app',
+            },
+            body: JSON.stringify({ entries: stateSnapshotRef.current }),
+          });
+        }
+      } catch {
+        // Stay gracefully in localStorage-only mode when server DB is unavailable
+      }
+    };
+    void syncInitialWithSqlite();
+    return () => {
+      cancelled = true;
+    };
+  }, [chatPersistOpts, projectPersistOpts]);
+
+  // Debounced sync to server SQLite when workspace state changes
+  const isFirstServerEffect = useRef(true);
+  useEffect(() => {
+    if (isFirstServerEffect.current) {
+      isFirstServerEffect.current = false;
+      return;
+    }
+    if (!serverReadyRef.current) return;
+    if (skipNextServerSyncRef.current) {
+      skipNextServerSyncRef.current = false;
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void fetch('/api/workspace/state', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Tandem-Client': 'web-app',
+        },
+        body: JSON.stringify({
+          entries: {
+            plans: state.plans,
+            skills: state.skills,
+            connectors: state.connectors,
+            projects: state.projects,
+            chats: slicedChats,
+            runs: slicedRuns,
+          },
+        }),
+      }).catch(() => {
+        // Non-fatal: localStorage retains latest copy
+      });
+    }, 500);
+
+    return () => window.clearTimeout(timer);
+  }, [state.plans, state.skills, state.connectors, state.projects, slicedChats, slicedRuns]);
 
   const activeProject = useMemo(
     () =>
@@ -251,11 +365,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       activeProject,
       activeChat,
       storageWarning,
+      storageBackend,
       dismissStorageWarning,
       dispatch,
       ...actions,
     }),
-    [state, activeProject, activeChat, storageWarning, dismissStorageWarning, actions]
+    [
+      state,
+      activeProject,
+      activeChat,
+      storageWarning,
+      storageBackend,
+      dismissStorageWarning,
+      actions,
+    ]
   );
 
   return (

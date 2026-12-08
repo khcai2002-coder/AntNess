@@ -373,9 +373,48 @@ export function dispatchViaBrowserExtension(args: {
   });
 }
 
+export interface ParsedSseEvent {
+  event: string;
+  data: Record<string, unknown>;
+}
+
+/**
+ * Parses buffered SSE text into complete events and returns remaining unparsed buffer.
+ */
+export function parseSseEventStreamChunk(buffer: string): {
+  events: ParsedSseEvent[];
+  rest: string;
+} {
+  const normalized = buffer.replace(/\r\n/g, '\n');
+  const blocks = normalized.split('\n\n');
+  const rest = blocks.pop() ?? '';
+  const events: ParsedSseEvent[] = [];
+
+  for (const block of blocks) {
+    if (!block.trim()) continue;
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) continue;
+    try {
+      const parsed = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+      events.push({ event: eventName, data: parsed });
+    } catch {
+      // Ignore malformed JSON fragment
+    }
+  }
+  return { events, rest };
+}
+
 /**
  * Automatically send a single prompt to the target AI using the best available automated transport
- * (Local CLI via local daemon or host server, or Chrome Extension auto-fill).
+ * (Local CLI via host SSE stream, local daemon, or Chrome Extension auto-fill).
  */
 export async function dispatchAutomatedPrompt(args: {
   providerId: ProviderId;
@@ -383,8 +422,9 @@ export async function dispatchAutomatedPrompt(args: {
   prompt: string;
   status: AutomationStatusSnapshot | null;
   preferredChannel: AutomationChannel;
+  onStreamChunk?: (accumulatedText: string) => void;
 }): Promise<AutoDispatchResult> {
-  const { providerId, modelId, prompt, status, preferredChannel } = args;
+  const { providerId, modelId, prompt, status, preferredChannel, onStreamChunk } = args;
   const providerStatus = status?.providers[providerId];
   const channel = resolveProviderChannel({
     providerId,
@@ -404,6 +444,81 @@ export async function dispatchAutomatedPrompt(args: {
   if (channel === 'local_cli') {
     const useDaemon =
       Boolean(status?.localDaemonReachable && status.detectedClis[providerId]);
+
+    // Try SSE streaming on host server when a stream callback is provided
+    if (!useDaemon && onStreamChunk) {
+      try {
+        const streamRes = await fetch('/api/automation/cli-stream', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Tandem-Client': 'web-app',
+          },
+          body: JSON.stringify({ providerId, modelId, prompt }),
+        });
+
+        const ctype = streamRes.headers.get('content-type') || '';
+        if (streamRes.ok && streamRes.body && ctype.includes('text/event-stream')) {
+          const reader = streamRes.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let accumulated = '';
+          let doneOutput = '';
+          let doneDuration: number | undefined;
+          let streamError: string | undefined;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const parsed = parseSseEventStreamChunk(buffer);
+            buffer = parsed.rest;
+            for (const evt of parsed.events) {
+              if (evt.event === 'chunk' && typeof evt.data.text === 'string') {
+                accumulated += evt.data.text;
+                onStreamChunk(accumulated);
+              } else if (evt.event === 'done' && typeof evt.data.output === 'string') {
+                doneOutput = evt.data.output;
+                doneDuration =
+                  typeof evt.data.durationMs === 'number' ? evt.data.durationMs : undefined;
+              } else if (evt.event === 'error' && typeof evt.data.error === 'string') {
+                streamError = evt.data.error;
+              }
+            }
+          }
+
+          if (streamError) {
+            return { ok: false, channel: 'local_cli', error: streamError };
+          }
+          const finalOut = (doneOutput || accumulated).trim();
+          if (finalOut) {
+            return {
+              ok: true,
+              channel: 'local_cli',
+              output: finalOut,
+              durationMs: doneDuration,
+            };
+          }
+          return {
+            ok: false,
+            channel: 'local_cli',
+            error: 'Local CLI stream ended with empty output.',
+          };
+        }
+        // If server returned JSON error (400/403/404), surface it directly unless 404 on endpoint itself
+        if (!streamRes.ok && streamRes.status !== 404) {
+          const errData = (await streamRes.json().catch(() => ({}))) as { error?: string };
+          return {
+            ok: false,
+            channel: 'local_cli',
+            error: errData.error ?? 'Local CLI stream failed.',
+          };
+        }
+      } catch {
+        // Fall back to standard single-shot /api/automation/cli-exec
+      }
+    }
+
     const endpoint = useDaemon
       ? `${LOCAL_BRIDGE_URL}/chat`
       : '/api/automation/cli-exec';
@@ -583,15 +698,45 @@ async function detectOpenAiTabs() {
   return detectedWebTabs;
 }
 
+function waitForTabComplete(tabId, timeoutMs = 15000) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      clearTimeout(timer);
+      setTimeout(resolve, 400);
+    };
+    const onUpdated = (updatedTabId, changeInfo) => {
+      if (updatedTabId === tabId && changeInfo.status === 'complete') {
+        done();
+      }
+    };
+    const timer = setTimeout(done, timeoutMs);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.get(tabId, (tab) => {
+      if (tab && tab.status === 'complete') {
+        done();
+      }
+    });
+  });
+}
+
 async function ensureProviderTab(providerId) {
   const cfg = PROVIDER_URLS[providerId];
   if (!cfg) throw new Error('Unsupported web provider: ' + providerId);
   const existing = await chrome.tabs.query({ url: cfg.pattern });
   if (existing.length > 0 && existing[0].id) {
+    if (existing[0].status !== 'complete') {
+      await waitForTabComplete(existing[0].id, 10000);
+    }
     return existing[0];
   }
   const created = await chrome.tabs.create({ url: cfg.openUrl, active: false });
-  await new Promise((resolve) => setTimeout(resolve, 4500));
+  if (created && created.id) {
+    await waitForTabComplete(created.id, 15000);
+  }
   return created;
 }
 
@@ -633,44 +778,126 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   const aiTabContentJs = `/**
  * Content script injected into Claude.ai, ChatGPT.com, Gemini.google.com, and Perplexity.ai.
- * Uses safe text insertion (no innerHTML) and observes DOM stabilization to return the reply.
+ * Uses safe text insertion (no innerHTML), DOM-to-Markdown extraction, and selector overrides.
  */
 const ADAPTERS = {
   claude: {
-    inputSelectors: ['div.ProseMirror[contenteditable="true"]', 'div[contenteditable="true"]'],
-    sendSelectors: ['button[aria-label*="Send"]', 'button[type="submit"]'],
-    responseSelectors: ['[data-testid="chat-message-content"]', '.font-claude-message'],
+    inputSelectors: ['div.ProseMirror[contenteditable="true"]', '[data-testid="chat-input"]', 'div[contenteditable="true"]'],
+    sendSelectors: ['button[aria-label*="Send"]', 'button[data-testid="send-button"]', 'button[type="submit"]'],
+    responseSelectors: ['[data-testid="chat-message-content"]', '.font-claude-message', '[data-is-streaming] .font-claude-response'],
   },
   chatgpt: {
-    inputSelectors: ['#prompt-textarea', 'div[contenteditable="true"]'],
+    inputSelectors: ['#prompt-textarea', 'div.ProseMirror[contenteditable="true"]', 'div[contenteditable="true"]'],
     sendSelectors: ['button[data-testid="send-button"]', 'button[aria-label*="Send"]'],
     responseSelectors: ['[data-message-author-role="assistant"] .markdown', '[data-message-author-role="assistant"]'],
   },
   gemini: {
     inputSelectors: ['.ql-editor[contenteditable="true"]', 'rich-textarea [contenteditable="true"]', 'textarea'],
-    sendSelectors: ['button[aria-label*="Send"]', 'button.send-button'],
-    responseSelectors: ['message-content .markdown', 'model-response'],
+    sendSelectors: ['button[aria-label*="Send"]', 'button.send-button', 'button[mattooltip*="Send"]'],
+    responseSelectors: ['message-content .markdown', 'model-response .markdown', 'model-response'],
   },
   perplexity: {
     inputSelectors: ['textarea', 'div[contenteditable="true"]'],
-    sendSelectors: ['button[aria-label*="Submit"]', 'button[type="submit"]'],
-    responseSelectors: ['.prose'],
+    sendSelectors: ['button[aria-label*="Submit"]', 'button[aria-label*="Send"]', 'button[type="submit"]'],
+    responseSelectors: ['.prose', '[data-testid="answer-content"]'],
   },
 };
 
+function resolveAdapter(providerId) {
+  const base = ADAPTERS[providerId];
+  if (!base) return null;
+  try {
+    const raw = window.localStorage.getItem('antness_ext_selector_overrides_v1');
+    if (!raw) return base;
+    const overrides = JSON.parse(raw);
+    const custom = overrides && overrides[providerId];
+    if (!custom || typeof custom !== 'object') return base;
+    return {
+      inputSelectors: Array.isArray(custom.inputSelectors) ? [...custom.inputSelectors, ...base.inputSelectors] : base.inputSelectors,
+      sendSelectors: Array.isArray(custom.sendSelectors) ? [...custom.sendSelectors, ...base.sendSelectors] : base.sendSelectors,
+      responseSelectors: Array.isArray(custom.responseSelectors) ? [...custom.responseSelectors, ...base.responseSelectors] : base.responseSelectors,
+    };
+  } catch {
+    return base;
+  }
+}
+
 function findFirst(selectors) {
   for (const sel of selectors) {
-    const el = document.querySelector(sel);
-    if (el) return el;
+    try {
+      const el = document.querySelector(sel);
+      if (el) return el;
+    } catch {
+      // Ignore invalid selector override
+    }
   }
   return null;
 }
 
-function readLatestResponseText(selectors) {
+function extractMarkdownFromElement(node) {
+  if (!node) return '';
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent || '';
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return '';
+  }
+  const tag = node.tagName.toLowerCase();
+  if (tag === 'button' || tag === 'svg' || tag === 'style' || tag === 'script') {
+    return '';
+  }
+  if (tag === 'br') return '\\n';
+  if (tag === 'pre') {
+    const codeEl = node.querySelector('code');
+    const rawCode = (codeEl ? codeEl.textContent : node.textContent) || '';
+    const langMatch = (codeEl?.className || '').match(/language-([a-zA-Z0-9_-]+)/);
+    const lang = langMatch ? langMatch[1] : '';
+    return '\\n\\n\`\`\`' + lang + '\\n' + rawCode.replace(/\\n+$/, '') + '\\n\`\`\`\\n\\n';
+  }
+  if (tag === 'code') {
+    return '\`' + (node.textContent || '') + '\`';
+  }
+  const childrenText = Array.from(node.childNodes).map(extractMarkdownFromElement).join('');
+  if (/^h[1-6]$/.test(tag)) {
+    const level = Number(tag.slice(1));
+    return '\\n\\n' + '#'.repeat(level) + ' ' + childrenText.trim() + '\\n\\n';
+  }
+  if (tag === 'li') {
+    const parentTag = node.parentElement ? node.parentElement.tagName.toLowerCase() : 'ul';
+    const prefix = parentTag === 'ol' ? '1. ' : '- ';
+    return prefix + childrenText.trim() + '\\n';
+  }
+  if (tag === 'ul' || tag === 'ol') {
+    return '\\n' + childrenText + '\\n';
+  }
+  if (tag === 'blockquote') {
+    return '\\n' + childrenText.trim().split('\\n').map((l) => '> ' + l).join('\\n') + '\\n\\n';
+  }
+  if (tag === 'a') {
+    const href = node.getAttribute('href');
+    const label = childrenText.trim();
+    return href && label ? '[' + label + '](' + href + ')' : label;
+  }
+  if (tag === 'p' || tag === 'div' || tag === 'section') {
+    const trimmed = childrenText.trim();
+    return trimmed ? trimmed + '\\n\\n' : '';
+  }
+  return childrenText;
+}
+
+function readLatestResponseMarkdown(selectors) {
   for (const sel of selectors) {
-    const nodes = document.querySelectorAll(sel);
-    if (nodes.length > 0) {
-      return (nodes[nodes.length - 1].textContent || '').trim();
+    try {
+      const nodes = document.querySelectorAll(sel);
+      if (nodes.length > 0) {
+        const md = extractMarkdownFromElement(nodes[nodes.length - 1])
+          .replace(/\\n{3,}/g, '\\n\\n')
+          .trim();
+        if (md) return md;
+        return (nodes[nodes.length - 1].textContent || '').trim();
+      }
+    } catch {
+      // Ignore invalid selector override
     }
   }
   return '';
@@ -689,15 +916,23 @@ function setComposerText(el, text) {
 }
 
 async function fillAndWaitForReply(providerId, prompt) {
-  const adapter = ADAPTERS[providerId];
+  const adapter = resolveAdapter(providerId);
   if (!adapter) throw new Error('No DOM adapter for ' + providerId);
 
   const input = findFirst(adapter.inputSelectors);
   if (!input) {
-    throw new Error('Could not find chat input box. Make sure you are signed in to ' + providerId + '.');
+    throw new Error(
+      'Could not find chat input box on ' +
+        window.location.hostname +
+        ' (tried ' +
+        adapter.inputSelectors.length +
+        ' selectors). Make sure you are signed in to ' +
+        providerId +
+        '.'
+    );
   }
 
-  const beforeText = readLatestResponseText(adapter.responseSelectors);
+  const beforeText = readLatestResponseMarkdown(adapter.responseSelectors);
   setComposerText(input, prompt);
   await new Promise((r) => setTimeout(r, 350));
 
@@ -715,7 +950,7 @@ async function fillAndWaitForReply(providerId, prompt) {
 
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 900));
-    const current = readLatestResponseText(adapter.responseSelectors);
+    const current = readLatestResponseMarkdown(adapter.responseSelectors);
     if (current && current !== beforeText) {
       if (current === lastSeen) {
         if (Date.now() - stableSince >= 2500) {

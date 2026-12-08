@@ -77,6 +77,7 @@ export default function App() {
     runs,
     selectedTraceRunId,
     storageWarning,
+    storageBackend,
     dismissStorageWarning,
     createNewChat,
     selectChat,
@@ -532,6 +533,13 @@ export default function App() {
     [checkLocalBridge]
   );
 
+  const handlePinRepoKnowledge = useCallback(
+    (title: string, content: string) => {
+      appendProjectArtifact(activeProject.id, title, content);
+    },
+    [appendProjectArtifact, activeProject.id]
+  );
+
   const manifestJson = useMemo(() => {
     if (!bridgeModalOpen) return '';
     return buildSubscriptionManifest(
@@ -641,6 +649,27 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <span
+              data-testid="storage-backend-badge"
+              title={
+                storageBackend === 'sqlite'
+                  ? 'Workspace persisted in local SQLite database'
+                  : 'Workspace persisted in browser localStorage'
+              }
+              className={`hidden md:inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium ${
+                storageBackend === 'sqlite'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  storageBackend === 'sqlite' ? 'bg-emerald-500' : 'bg-slate-400'
+                }`}
+              />
+              {storageBackend === 'sqlite' ? 'SQLite' : 'Local'}
+            </span>
+
             <LanguageSwitcher />
 
             <button
@@ -818,6 +847,7 @@ export default function App() {
                 onUpdateConnector={updateConnector}
                 onAddCustomConnector={addCustomConnector}
                 onDeleteConnector={deleteConnector}
+                onPinRepoKnowledge={handlePinRepoKnowledge}
               />
             </Suspense>
           )}

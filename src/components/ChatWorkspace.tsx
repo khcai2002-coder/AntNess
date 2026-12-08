@@ -129,6 +129,7 @@ export function ChatWorkspace({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyErrors, setReplyErrors] = useState<Record<string, string>>({});
   const [dispatchingMsgId, setDispatchingMsgId] = useState<string | null>(null);
+  const [streamingPreview, setStreamingPreview] = useState<string>('');
   const [autoDispatchErrors, setAutoDispatchErrors] = useState<Record<string, string>>({});
   const attemptedAutoIdsRef = useRef<Set<string>>(new Set());
 
@@ -342,6 +343,7 @@ export function ChatWorkspace({
     prompt: string
   ) => {
     setDispatchingMsgId(msgId);
+    setStreamingPreview('');
     setAutoDispatchErrors((prev) => {
       const next = { ...prev };
       delete next[msgId];
@@ -353,8 +355,12 @@ export function ChatWorkspace({
       prompt,
       status: automationStatus ?? null,
       preferredChannel,
+      onStreamChunk: (accumulated) => {
+        setStreamingPreview(accumulated);
+      },
     });
     setDispatchingMsgId((cur) => (cur === msgId ? null : cur));
+    setStreamingPreview('');
     if (result.ok && result.output) {
       onSubmitAssistantReply(msgId, result.output);
     } else if (result.error) {
@@ -722,23 +728,33 @@ export function ChatWorkspace({
                         return (
                           <div
                             data-testid="chat-auto-dispatching-card"
-                            className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 flex items-center gap-3 text-xs text-emerald-900"
+                            className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 space-y-2.5 text-xs text-emerald-900"
                           >
-                            <span
-                              className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-bold shrink-0 ${msgTheme.cls}`}
-                            >
-                              {msgTheme.short}
-                            </span>
-                            <Loader2 className="h-4 w-4 animate-spin text-emerald-600 shrink-0" />
-                            <span className="font-medium">
-                              {wt('autoDispatchingStatus', {
-                                plan: msg.agentName ?? msgPlan.name,
-                                channel:
-                                  msgChannel === 'local_cli'
-                                    ? wt('autoRouteCli')
-                                    : wt('autoRouteExt'),
-                              })}
-                            </span>
+                            <div className="flex items-center gap-3">
+                              <span
+                                className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-bold shrink-0 ${msgTheme.cls}`}
+                              >
+                                {msgTheme.short}
+                              </span>
+                              <Loader2 className="h-4 w-4 animate-spin text-emerald-600 shrink-0" />
+                              <span className="font-medium">
+                                {wt('autoDispatchingStatus', {
+                                  plan: msg.agentName ?? msgPlan.name,
+                                  channel:
+                                    msgChannel === 'local_cli'
+                                      ? wt('autoRouteCli')
+                                      : wt('autoRouteExt'),
+                                })}
+                              </span>
+                            </div>
+                            {streamingPreview.trim() && (
+                              <div
+                                data-testid="chat-streaming-preview"
+                                className="rounded-lg border border-emerald-200/80 bg-white px-3.5 py-2.5 text-slate-800 max-h-72 overflow-y-auto"
+                              >
+                                <MarkdownOutput content={streamingPreview} />
+                              </div>
+                            )}
                           </div>
                         );
                       }

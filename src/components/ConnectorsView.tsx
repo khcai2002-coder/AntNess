@@ -6,13 +6,17 @@ import {
   FileText,
   Github,
   Globe,
+  Loader2,
   Palette,
+  Pin,
   Plug,
   Plus,
+  RefreshCw,
   Settings2,
   Trash2,
   X,
 } from 'lucide-react';
+import type { GitHubRepoSnapshot } from '../lib/githubConnector';
 import { createId } from '../lib/id';
 import { useLanguage } from '../lib/LanguageContext';
 import { useWorkspaceText } from '../lib/workspaceI18n';
@@ -29,6 +33,230 @@ interface ConnectorsViewProps {
   ) => void;
   onAddCustomConnector: (connector: WorkspaceConnector) => void;
   onDeleteConnector: (connectorId: string) => void;
+  onPinRepoKnowledge?: (title: string, content: string) => void;
+}
+
+function GitHubConnectorPanel({
+  connector,
+  onUpdateConnector,
+  onPinRepoKnowledge,
+}: {
+  connector: WorkspaceConnector;
+  onUpdateConnector: (
+    connectorId: string,
+    updates: Partial<WorkspaceConnector>
+  ) => void;
+  onPinRepoKnowledge?: (title: string, content: string) => void;
+}) {
+  const [probing, setProbing] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [repoInput, setRepoInput] = useState(connector.endpointOrRepo ?? '');
+  const [ghStatus, setGhStatus] = useState<{
+    installed: boolean;
+    loggedIn: boolean;
+    accountLabel?: string;
+  } | null>(null);
+  const [snapshotData, setSnapshotData] = useState<{
+    snapshot: GitHubRepoSnapshot;
+    markdown: string;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pinned, setPinned] = useState(false);
+
+  const effectiveRepo = (connector.endpointOrRepo || repoInput).trim();
+
+  const handleDetectGh = async () => {
+    setProbing(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/connectors/github/status', {
+        headers: { 'X-Tandem-Client': 'web-app' },
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        installed?: boolean;
+        loggedIn?: boolean;
+        accountLabel?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setError(data.error || 'Failed to probe gh CLI status.');
+        return;
+      }
+      setGhStatus({
+        installed: Boolean(data.installed),
+        loggedIn: Boolean(data.loggedIn),
+        accountLabel: data.accountLabel,
+      });
+      if (data.loggedIn) {
+        onUpdateConnector(connector.id, {
+          connected: true,
+          accountLabel: data.accountLabel ?? connector.accountLabel,
+        });
+      }
+    } catch {
+      setError('Server unreachable while detecting gh CLI.');
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const handleSyncRepo = async () => {
+    if (!effectiveRepo) {
+      setError('Enter an owner/repo slug (e.g. octocat/Hello-World) first.');
+      return;
+    }
+    setSyncing(true);
+    setError(null);
+    setPinned(false);
+    try {
+      const res = await fetch('/api/connectors/github/inspect', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Tandem-Client': 'web-app',
+        },
+        body: JSON.stringify({ repo: effectiveRepo }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        snapshot?: GitHubRepoSnapshot;
+        markdown?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.snapshot || !data.markdown) {
+        setError(data.error || 'Failed to sync GitHub repository snapshot.');
+        return;
+      }
+      setSnapshotData({ snapshot: data.snapshot, markdown: data.markdown });
+      onUpdateConnector(connector.id, {
+        connected: true,
+        endpointOrRepo: data.snapshot.repo,
+      });
+    } catch {
+      setError('Server unreachable while syncing repository.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="github-connector-panel"
+      className="rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 space-y-2 text-xs"
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => void handleDetectGh()}
+          disabled={probing}
+          data-testid="github-detect-cli-btn"
+          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+        >
+          {probing ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <RefreshCw className="h-3 w-3" />
+          )}
+          <span>Detect gh CLI</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleSyncRepo()}
+          disabled={syncing || !effectiveRepo}
+          data-testid="github-sync-repo-btn"
+          className="inline-flex items-center gap-1 rounded border border-slate-900 bg-slate-900 px-2 py-1 text-[11px] font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+        >
+          {syncing ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Github className="h-3 w-3" />
+          )}
+          <span>Sync Repo Snapshot</span>
+        </button>
+      </div>
+
+      {!connector.endpointOrRepo && (
+        <input
+          type="text"
+          value={repoInput}
+          onChange={(e) => setRepoInput(e.target.value)}
+          placeholder="owner/repo (e.g. khcai2002-coder/AntNess)"
+          className="w-full rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-800 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+        />
+      )}
+
+      {ghStatus && (
+        <div
+          className={`text-[11px] ${
+            ghStatus.loggedIn ? 'text-emerald-700' : 'text-amber-700'
+          }`}
+        >
+          {!ghStatus.installed
+            ? 'gh CLI not found on host.'
+            : ghStatus.loggedIn
+              ? `Signed in via gh CLI${ghStatus.accountLabel ? ` (${ghStatus.accountLabel})` : ''}.`
+              : 'gh CLI installed, but not logged in (run gh auth login).'}
+        </div>
+      )}
+
+      {error && <div className="text-[11px] text-red-600">{error}</div>}
+
+      {snapshotData && (
+        <div
+          data-testid="github-repo-snapshot"
+          className="rounded border border-slate-200 bg-white p-2 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono font-semibold text-slate-900 truncate">
+              {snapshotData.snapshot.repo}
+            </span>
+            <span className="text-[10px] text-slate-500 shrink-0">
+              {snapshotData.snapshot.defaultBranch}
+            </span>
+          </div>
+          {snapshotData.snapshot.description && (
+            <p className="text-[11px] text-slate-600 line-clamp-2">
+              {snapshotData.snapshot.description}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-slate-500">
+              {snapshotData.snapshot.openPrs.length} open PRs ·{' '}
+              {snapshotData.snapshot.openIssues.length} open Issues
+            </span>
+            {onPinRepoKnowledge && (
+              <button
+                type="button"
+                data-testid="github-pin-knowledge-btn"
+                onClick={() => {
+                  onPinRepoKnowledge(
+                    `GitHub: ${snapshotData.snapshot.repo}`,
+                    snapshotData.markdown
+                  );
+                  setPinned(true);
+                }}
+                className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+              >
+                {pinned ? (
+                  <>
+                    <Check className="h-3 w-3" />
+                    <span>Pinned</span>
+                  </>
+                ) : (
+                  <>
+                    <Pin className="h-3 w-3" />
+                    <span>Pin to Project Knowledge</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 const TOOL_ICON: Record<
@@ -48,6 +276,7 @@ export const ConnectorsView = memo(function ConnectorsView({
   onUpdateConnector,
   onAddCustomConnector,
   onDeleteConnector,
+  onPinRepoKnowledge,
 }: ConnectorsViewProps) {
   const { t } = useLanguage();
   const wt = useWorkspaceText();
@@ -262,6 +491,14 @@ export const ConnectorsView = memo(function ConnectorsView({
                       </div>
                     )}
                   </div>
+                )}
+
+                {conn.slug === 'github' && (
+                  <GitHubConnectorPanel
+                    connector={conn}
+                    onUpdateConnector={onUpdateConnector}
+                    onPinRepoKnowledge={onPinRepoKnowledge}
+                  />
                 )}
               </div>
 

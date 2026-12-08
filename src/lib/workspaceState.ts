@@ -60,7 +60,8 @@ export type WorkspaceAction =
       updates: Partial<SubscribedPlan>;
     }
   | { type: 'UPSERT_RUN'; run: HarnessRun }
-  | { type: 'SELECT_TRACE_RUN'; runId: string | null };
+  | { type: 'SELECT_TRACE_RUN'; runId: string | null }
+  | { type: 'HYDRATE_FROM_SERVER'; state: Partial<WorkspaceState> };
 
 export function createInitialWorkspaceState(input: {
   plans: SubscribedPlan[];
@@ -349,5 +350,62 @@ export function workspaceReducer(
 
     case 'SELECT_TRACE_RUN':
       return { ...state, selectedTraceRunId: action.runId };
+
+    case 'HYDRATE_FROM_SERVER': {
+      const incoming = action.state;
+      const projects =
+        Array.isArray(incoming.projects) && incoming.projects.length > 0
+          ? incoming.projects
+          : state.projects;
+      const activeProjectId =
+        incoming.activeProjectId &&
+        projects.some((p) => p.id === incoming.activeProjectId)
+          ? incoming.activeProjectId
+          : projects.some((p) => p.id === state.activeProjectId)
+            ? state.activeProjectId
+            : projects[0]?.id ?? state.activeProjectId;
+
+      const chats =
+        Array.isArray(incoming.chats) && incoming.chats.length > 0
+          ? incoming.chats
+          : state.chats;
+      const activeChatId =
+        incoming.activeChatId && chats.some((c) => c.id === incoming.activeChatId)
+          ? incoming.activeChatId
+          : chats.some((c) => c.id === state.activeChatId)
+            ? state.activeChatId
+            : chats[0]?.id ?? state.activeChatId;
+
+      const runs = Array.isArray(incoming.runs) ? incoming.runs : state.runs;
+      const selectedTraceRunId =
+        incoming.selectedTraceRunId &&
+        runs.some((r) => r.id === incoming.selectedTraceRunId)
+          ? incoming.selectedTraceRunId
+          : runs.some((r) => r.id === state.selectedTraceRunId)
+            ? state.selectedTraceRunId
+            : runs[0]?.id ?? null;
+
+      return {
+        ...state,
+        plans:
+          Array.isArray(incoming.plans) && incoming.plans.length > 0
+            ? incoming.plans
+            : state.plans,
+        skills:
+          Array.isArray(incoming.skills) && incoming.skills.length > 0
+            ? incoming.skills
+            : state.skills,
+        connectors:
+          Array.isArray(incoming.connectors) && incoming.connectors.length > 0
+            ? incoming.connectors
+            : state.connectors,
+        projects,
+        activeProjectId,
+        chats,
+        activeChatId,
+        runs,
+        selectedTraceRunId,
+      };
+    }
   }
 }

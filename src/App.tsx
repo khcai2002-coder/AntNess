@@ -34,11 +34,15 @@ import type {
   WorkspaceTab,
 } from './types/harness';
 import { SidebarNav } from './components/SidebarNav';
-import { ChatWorkspace } from './components/ChatWorkspace';
 import { ProjectWorkspaceView } from './components/ProjectWorkspaceView';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { ThemeToggle } from './components/ThemeToggle';
 import { useLanguage } from './lib/LanguageContext';
 import { useWorkspaceText } from './lib/workspaceI18n';
+
+const ChatWorkspace = lazy(() =>
+  import('./components/ChatWorkspace').then((m) => ({ default: m.ChatWorkspace }))
+);
 
 const NewProjectModal = lazy(() =>
   import('./components/NewProjectModal').then((m) => ({ default: m.NewProjectModal }))
@@ -658,7 +662,7 @@ export default function App() {
               }
               className={`hidden md:inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium ${
                 storageBackend === 'sqlite'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'
                   : 'border-slate-200 bg-slate-50 text-slate-600'
               }`}
             >
@@ -670,6 +674,7 @@ export default function App() {
               {storageBackend === 'sqlite' ? 'SQLite' : 'Local'}
             </span>
 
+            <ThemeToggle />
             <LanguageSwitcher />
 
             <button
@@ -678,7 +683,7 @@ export default function App() {
               onClick={openBridgeModal}
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                 autoReadyProviderCount > 0
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/70'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -746,36 +751,38 @@ export default function App() {
         <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
           {activeTab === 'chat' && (
             activeChat ? (
-              <ChatWorkspace
-                chat={activeChat}
-                plans={plans}
-                skills={skills}
-                connectors={connectors}
-                onChangeProviderModel={(providerId, modelId) =>
-                  updateActiveChat((c) => ({ ...c, providerId, modelId }))
-                }
-                onToggleChatSkill={(skillId) =>
-                  updateActiveChat((c) => ({
-                    ...c,
-                    activeSkillIds: c.activeSkillIds.includes(skillId)
-                      ? c.activeSkillIds.filter((id) => id !== skillId)
-                      : [...c.activeSkillIds, skillId],
-                  }))
-                }
-                onToggleChatConnector={(connectorId) =>
-                  updateActiveChat((c) => ({
-                    ...c,
-                    activeConnectorIds: c.activeConnectorIds.includes(connectorId)
-                      ? c.activeConnectorIds.filter((id) => id !== connectorId)
-                      : [...c.activeConnectorIds, connectorId],
-                  }))
-                }
-                onSendMessage={handleSendChatMessage}
-                onSubmitAssistantReply={handleSubmitChatAssistantReply}
-                automationStatus={automationStatus}
-                preferredChannel={preferredChannel}
-                onOpenBridgeModal={openBridgeModal}
-              />
+              <Suspense fallback={lazyFallback}>
+                <ChatWorkspace
+                  chat={activeChat}
+                  plans={plans}
+                  skills={skills}
+                  connectors={connectors}
+                  onChangeProviderModel={(providerId, modelId) =>
+                    updateActiveChat((c) => ({ ...c, providerId, modelId }))
+                  }
+                  onToggleChatSkill={(skillId) =>
+                    updateActiveChat((c) => ({
+                      ...c,
+                      activeSkillIds: c.activeSkillIds.includes(skillId)
+                        ? c.activeSkillIds.filter((id) => id !== skillId)
+                        : [...c.activeSkillIds, skillId],
+                    }))
+                  }
+                  onToggleChatConnector={(connectorId) =>
+                    updateActiveChat((c) => ({
+                      ...c,
+                      activeConnectorIds: c.activeConnectorIds.includes(connectorId)
+                        ? c.activeConnectorIds.filter((id) => id !== connectorId)
+                        : [...c.activeConnectorIds, connectorId],
+                    }))
+                  }
+                  onSendMessage={handleSendChatMessage}
+                  onSubmitAssistantReply={handleSubmitChatAssistantReply}
+                  automationStatus={automationStatus}
+                  preferredChannel={preferredChannel}
+                  onOpenBridgeModal={openBridgeModal}
+                />
+              </Suspense>
             ) : (
               <div className="py-20 text-center space-y-3">
                 <p className="text-sm text-slate-500">{wt('noChatsYet')}</p>

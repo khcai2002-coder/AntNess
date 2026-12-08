@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -46,8 +46,11 @@ import type {
   WorkspaceConnector,
   WorkspaceSkill,
 } from '../types/harness';
-import { ChatWorkspace } from './ChatWorkspace';
 import { WorkflowStatusBadge } from './WorkflowStatusBadge';
+
+const ChatWorkspace = lazy(() =>
+  import('./ChatWorkspace').then((m) => ({ default: m.ChatWorkspace }))
+);
 
 interface ReviewBoardWorkspaceProps {
   project: ProjectWorkspace;
@@ -1317,49 +1320,57 @@ export function ReviewBoardWorkspace({
               </div>
             )}
 
-            <ChatWorkspace
-              embedded
-              chat={chatSession}
-              plans={plans}
-              skills={skills}
-              connectors={connectors}
-              projectAgents={project.agents}
-              selectedAgentId={activeAgent?.id}
-              onSelectProjectAgent={handleSelectAgentManually}
-              automationStatus={automationStatus}
-              preferredChannel={preferredChannel}
-              onOpenBridgeModal={onOpenBridgeModal}
-              nextAutoRelayLabel={
-                nextAgentInFlow
-                  ? wt('autoRelayNextBtn', { agent: nextAgentInFlow.name })
-                  : undefined
+            <Suspense
+              fallback={
+                <div className="p-8 text-center text-xs text-slate-400">
+                  Loading chat…
+                </div>
               }
-              onTriggerNextAutoRelay={
-                nextAgentInFlow ? handleAutoRelayToNextAgent : undefined
-              }
-              customPlaceholder={wt('reviewBoardChatPlaceholder')}
-              compilePromptOverride={(args) =>
-                isPlanningThread
-                  ? compileLeadPlanningPrompt({
-                      project,
-                      leadAgent: activeAgent ?? leadAgent,
-                      ...args,
-                    })
-                  : compileProjectChatPrompt({
-                      project,
-                      targetAgent: activeAgent,
-                      ...args,
-                    })
-              }
-              onChangeProviderModel={(providerId, modelId) =>
-                onUpdateProject({ chatProviderId: providerId, chatModelId: modelId })
-              }
-              onToggleChatSkill={onToggleProjectSkill}
-              onToggleChatConnector={onToggleProjectConnector}
-              onSendMessage={handleSendChat}
-              onSubmitAssistantReply={handleSubmitReply}
-              onSaveDeliverable={onSaveDeliverable}
-            />
+            >
+              <ChatWorkspace
+                embedded
+                chat={chatSession}
+                plans={plans}
+                skills={skills}
+                connectors={connectors}
+                projectAgents={project.agents}
+                selectedAgentId={activeAgent?.id}
+                onSelectProjectAgent={handleSelectAgentManually}
+                automationStatus={automationStatus}
+                preferredChannel={preferredChannel}
+                onOpenBridgeModal={onOpenBridgeModal}
+                nextAutoRelayLabel={
+                  nextAgentInFlow
+                    ? wt('autoRelayNextBtn', { agent: nextAgentInFlow.name })
+                    : undefined
+                }
+                onTriggerNextAutoRelay={
+                  nextAgentInFlow ? handleAutoRelayToNextAgent : undefined
+                }
+                customPlaceholder={wt('reviewBoardChatPlaceholder')}
+                compilePromptOverride={(args) =>
+                  isPlanningThread
+                    ? compileLeadPlanningPrompt({
+                        project,
+                        leadAgent: activeAgent ?? leadAgent,
+                        ...args,
+                      })
+                    : compileProjectChatPrompt({
+                        project,
+                        targetAgent: activeAgent,
+                        ...args,
+                      })
+                }
+                onChangeProviderModel={(providerId, modelId) =>
+                  onUpdateProject({ chatProviderId: providerId, chatModelId: modelId })
+                }
+                onToggleChatSkill={onToggleProjectSkill}
+                onToggleChatConnector={onToggleProjectConnector}
+                onSendMessage={handleSendChat}
+                onSubmitAssistantReply={handleSubmitReply}
+                onSaveDeliverable={onSaveDeliverable}
+              />
+            </Suspense>
           </div>
         ) : (
           <div

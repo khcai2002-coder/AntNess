@@ -601,6 +601,19 @@ const ZH_CN: Record<WorkspaceTextKey, string> = {
     '暂未检测到 {plan} 的自动接力通道，可直接使用此备用接力，或连接本机 CLI / 浏览器插件。',
   chatSaveDeliverableBtn: '存为项目产物',
   chatSavedDeliverableBtn: '已存为产物',
+  cardBadgeAction: 'Action · 执行中',
+  cardBadgeOutput: 'Output · 已完成',
+  cardBadgeRequestYou: 'Request You · 需要你',
+  cardStatusStreaming: '正在通过 {channel} 实时接收 {plan} 的输出...',
+  cardStatusRunning: '正在通过 {channel} 调用 {plan} 处理当前任务...',
+  cardStatusNeedsYouManual: '需要你操作：自动重发或在下方粘贴 {plan} 的回复以继续',
+  cardStatusNeedsYouQuestion: '{plan} 正在等待你的回答或确认',
+  cardStatusCompleted: '{plan} 已完成本步输出',
+  cardTokensCount: '{count} Tokens',
+  cardQuickReplyBtn: '去回答',
+  dropZoneTitle: '拖入任意文件或图片到这里，或点击下方浏览',
+  dropZoneSubtitle: '支持文档、截图图片、代码文件、链接等',
+  composerPlaceholderDrop: '输入消息，或直接把文件 / 图片拖到这里...',
 };
 
 export const messages: TranslationDict = ZH_CN_MESSAGES;

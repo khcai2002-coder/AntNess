@@ -198,6 +198,7 @@ export interface ChatMessage {
   attachments: ChatAttachment[];
   compiledPrompt?: string;
   awaitingReply?: boolean;
+  durationMs?: number;
   createdAt: string;
 }
 

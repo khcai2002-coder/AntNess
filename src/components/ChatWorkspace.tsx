@@ -1,19 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
+  ArrowUp,
   Check,
+  CheckCircle2,
+  ChevronDown,
   Chrome,
+  Clock,
   Copy,
   ExternalLink,
   FileText,
   Image as ImageIcon,
   Link2,
   Loader2,
+  MessageCircleQuestion,
+  Paperclip,
   Pin,
+  Play,
   Plug,
-  Send,
+  Plus,
   SlidersHorizontal,
   Terminal,
+  Upload,
   Wand2,
   X,
   Zap,
@@ -22,6 +31,12 @@ import {
   dispatchAutomatedPrompt,
   resolveProviderChannel,
 } from '../lib/automationBridge';
+import {
+  classifyChatReplyStage,
+  estimateTokenCount,
+  formatCardDurationSec,
+  summarizePromptSnippet,
+} from '../lib/chatCardMeta';
 import { createId } from '../lib/id';
 import { compressImageDataUrl } from '../lib/persistence';
 import { useLanguage } from '../lib/LanguageContext';
@@ -121,6 +136,8 @@ export function ChatWorkspace({
   const [linkDraft, setLinkDraft] = useState('');
   const [linkError, setLinkError] = useState('');
   const [showContextDrawer, setShowContextDrawer] = useState(false);
+  const [showDropZone, setShowDropZone] = useState(false);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [savedDeliverableIds, setSavedDeliverableIds] = useState<
@@ -129,12 +146,18 @@ export function ChatWorkspace({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyErrors, setReplyErrors] = useState<Record<string, string>>({});
   const [dispatchingMsgId, setDispatchingMsgId] = useState<string | null>(null);
+  const [dispatchElapsedMs, setDispatchElapsedMs] = useState<number>(0);
+  const [replyDurationsByUserMsgId, setReplyDurationsByUserMsgId] = useState<
+    Record<string, number>
+  >({});
   const [streamingPreview, setStreamingPreview] = useState<string>('');
   const [autoDispatchErrors, setAutoDispatchErrors] = useState<Record<string, string>>({});
   const attemptedAutoIdsRef = useRef<Set<string>>(new Set());
+  const dragDepthRef = useRef(0);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const subscribedPlans = useMemo(() => {
     const active = plans.filter((p) => p.subscribed);
@@ -175,38 +198,38 @@ export function ChatWorkspace({
     [connectors, chat.activeConnectorIds]
   );
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
+  const processIncomingFiles = (files: File[]) => {
     for (const file of files) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const rawPreviewUrl =
-          typeof reader.result === 'string' ? reader.result : undefined;
-        void (async () => {
-          const previewUrl = rawPreviewUrl
-            ? await compressImageDataUrl(rawPreviewUrl, file.type)
-            : undefined;
-          setAttachments((prev) => [
-            ...prev,
-            {
-              id: createId('img'),
-              kind: 'image',
-              name: file.name,
-              mimeType: file.type,
-              sizeBytes: file.size,
-              previewUrl,
-            },
-          ]);
-        })();
-      };
-      reader.readAsDataURL(file);
-    }
-    e.target.value = '';
-  };
+      const isImage =
+        file.type.startsWith('image/') ||
+        /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(file.name);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    for (const file of files) {
+      if (isImage) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const rawPreviewUrl =
+            typeof reader.result === 'string' ? reader.result : undefined;
+          void (async () => {
+            const previewUrl = rawPreviewUrl
+              ? await compressImageDataUrl(rawPreviewUrl, file.type)
+              : undefined;
+            setAttachments((prev) => [
+              ...prev,
+              {
+                id: createId('img'),
+                kind: 'image',
+                name: file.name || 'pasted-image.png',
+                mimeType: file.type,
+                sizeBytes: file.size,
+                previewUrl,
+              },
+            ]);
+          })();
+        };
+        reader.readAsDataURL(file);
+        continue;
+      }
+
       const isTextLike =
         file.type.startsWith('text/') ||
         /\.(md|txt|json|csv|ts|tsx|js|jsx|py|sql|html|css|yml|yaml)$/i.test(
@@ -245,7 +268,63 @@ export function ChatWorkspace({
         ]);
       }
     }
+  };
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    processIncomingFiles(files);
+    setShowDropZone(false);
     e.target.value = '';
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    processIncomingFiles(files);
+    setShowDropZone(false);
+    e.target.value = '';
+  };
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingOver(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingOver(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.files?.length) {
+      dragDepthRef.current = 0;
+      setIsDraggingOver(false);
+      return;
+    }
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingOver(false);
+    setShowDropZone(false);
+    processIncomingFiles(Array.from(e.dataTransfer.files));
+  };
+
+  const handleComposerPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(e.clipboardData?.files ?? []);
+    if (files.length > 0) {
+      e.preventDefault();
+      processIncomingFiles(files);
+    }
   };
 
   const handleAddLink = (e: React.FormEvent) => {
@@ -267,6 +346,7 @@ export function ChatWorkspace({
     setLinkDraft('');
     setLinkError('');
     setShowLinkInput(false);
+    setShowDropZone(false);
   };
 
   const removeAttachment = (id: string) => {
@@ -302,6 +382,7 @@ export function ChatWorkspace({
     setInputText('');
     setAttachments([]);
     setShowLinkInput(false);
+    setShowDropZone(false);
   };
 
   const handleCopyDispatch = async (msgId: string, promptText: string) => {
@@ -336,12 +417,26 @@ export function ChatWorkspace({
     onSubmitAssistantReply(msgId, draft);
   };
 
+  useEffect(() => {
+    if (!dispatchingMsgId) {
+      setDispatchElapsedMs(0);
+      return;
+    }
+    const startedAt = Date.now();
+    setDispatchElapsedMs(0);
+    const timer = window.setInterval(() => {
+      setDispatchElapsedMs(Date.now() - startedAt);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [dispatchingMsgId]);
+
   const runAutoDispatchForMessage = async (
     msgId: string,
     providerId: ProviderId,
     modelId: string,
     prompt: string
   ) => {
+    const startedAt = Date.now();
     setDispatchingMsgId(msgId);
     setStreamingPreview('');
     setAutoDispatchErrors((prev) => {
@@ -359,9 +454,14 @@ export function ChatWorkspace({
         setStreamingPreview(accumulated);
       },
     });
+    const elapsedMs = Date.now() - startedAt;
     setDispatchingMsgId((cur) => (cur === msgId ? null : cur));
     setStreamingPreview('');
     if (result.ok && result.output) {
+      setReplyDurationsByUserMsgId((prev) => ({
+        ...prev,
+        [msgId]: elapsedMs,
+      }));
       onSubmitAssistantReply(msgId, result.output);
     } else if (result.error) {
       setAutoDispatchErrors((prev) => ({
@@ -421,6 +521,10 @@ export function ChatWorkspace({
   return (
     <div
       data-testid={embedded ? 'project-review-chat' : 'chat-workspace'}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       className={
         embedded
           ? 'flex flex-col p-3.5 bg-slate-50/40'
@@ -433,216 +537,14 @@ export function ChatWorkspace({
         </div>
       )}
 
-      {/* Top Connected AI / Project Agent Picker & Context Strip */}
-      <div
-        className={`rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 ${
-          embedded ? 'px-3 py-2 mb-3' : 'px-4 py-3 mb-4 gap-3'
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span
-            className={`inline-flex items-center justify-center rounded-lg text-xs font-bold shrink-0 ${
-              embedded ? 'h-6 w-6 text-[11px]' : 'h-7 w-7'
-            } ${badge.cls}`}
-          >
-            {badge.short}
-          </span>
-
-          {projectAgents && projectAgents.length > 0 && selectedProjectAgent && onSelectProjectAgent ? (
-            <>
-              <label htmlFor="project-chat-agent-select" className="sr-only">
-                {wt('projectChatAgentLabel')}
-              </label>
-              <select
-                id="project-chat-agent-select"
-                data-testid="project-chat-agent-select"
-                value={selectedProjectAgent.id}
-                onChange={(e) => onSelectProjectAgent(e.target.value)}
-                className={`rounded-md border border-slate-200 bg-slate-50 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none min-w-0 ${
-                  embedded
-                    ? 'px-2 py-1 text-xs max-w-[260px]'
-                    : 'px-2.5 py-1.5 text-sm max-w-full'
-                }`}
-              >
-                {projectAgents.map((agent) => {
-                  const agentPlan = plans.find((p) => p.id === agent.providerId);
-                  return (
-                    <option key={agent.id} value={agent.id}>
-                      {agent.name} ({agentPlan?.name ?? agent.providerId} · {agent.modelId})
-                      {!agent.enabled ? ` [${wt('mindmapPausedTag')}]` : ''}
-                    </option>
-                  );
-                })}
-              </select>
-
-              <span className="hidden xl:inline-block rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-mono text-slate-600 truncate max-w-[140px]">
-                {selectedProjectAgent.role}
-              </span>
-            </>
-          ) : (
-            <>
-              <label htmlFor="chat-provider-select" className="sr-only">
-                {wt('chatModelLabel')}
-              </label>
-              <select
-                id="chat-provider-select"
-                value={chat.providerId}
-                onChange={(e) => {
-                  const nextProvider = e.target.value as ProviderId;
-                  const nextPlan = plans.find((p) => p.id === nextProvider);
-                  onChangeProviderModel(
-                    nextProvider,
-                    nextPlan?.defaultModel ?? chat.modelId
-                  );
-                }}
-                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
-              >
-                {subscribedPlans.map((plan) => (
-                  <option key={plan.id} value={plan.id}>
-                    {plan.planLabel.replace(/\s*Subscription$/i, '')}
-                  </option>
-                ))}
-              </select>
-
-              <label htmlFor="chat-model-select" className="sr-only">
-                Model
-              </label>
-              <select
-                id="chat-model-select"
-                value={chat.modelId}
-                onChange={(e) => onChangeProviderModel(chat.providerId, e.target.value)}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-700 focus:border-blue-600 focus:outline-none"
-              >
-                {currentPlan.availableModels.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.label}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {onOpenBridgeModal && (
-            <button
-              type="button"
-              data-testid="chat-route-status-btn"
-              onClick={onOpenBridgeModal}
-              className={`inline-flex items-center gap-1 rounded-md border font-medium whitespace-nowrap transition-colors ${
-                embedded ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
-              } ${
-                activeProviderRoute === 'local_cli'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/70'
-                  : activeProviderRoute === 'browser_extension'
-                    ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100/70'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {activeProviderRoute === 'local_cli' ? (
-                <Terminal className="h-3 w-3" />
-              ) : activeProviderRoute === 'browser_extension' ? (
-                <Chrome className="h-3 w-3" />
-              ) : (
-                <Zap className="h-3 w-3 text-slate-400" />
-              )}
-              <span>
-                {activeProviderRoute === 'local_cli'
-                  ? wt('autoRouteCli')
-                  : activeProviderRoute === 'browser_extension'
-                    ? wt('autoRouteExt')
-                    : wt('autoRouteManual')}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowContextDrawer((prev) => !prev)}
-            aria-expanded={showContextDrawer}
-            className={`inline-flex items-center gap-1.5 rounded-md border font-medium transition-colors whitespace-nowrap shrink-0 ${
-              embedded ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
-            } ${
-              showContextDrawer
-                ? 'border-blue-600 bg-blue-50 text-blue-700'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>
-              {wt('chatContextActive', {
-                skills: activeSkills.length,
-                connectors: activeConnectors.length,
-              })}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Expandable Chat Skills & Connectors Selector */}
-      {showContextDrawer && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-2">
-              <Wand2 className="h-3.5 w-3.5 text-blue-600" />
-              <span>{wt('navSkills')}</span>
-            </div>
-            <div className="space-y-1.5">
-              {skills.filter((s) => s.enabled).map((skill) => {
-                const checked = chat.activeSkillIds.includes(skill.id);
-                return (
-                  <label
-                    key={skill.id}
-                    className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => onToggleChatSkill(skill.id)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
-                    />
-                    <span className="font-medium">{skill.name}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-2">
-              <Plug className="h-3.5 w-3.5 text-emerald-600" />
-              <span>{wt('navConnectors')}</span>
-            </div>
-            <div className="space-y-1.5">
-              {connectors.filter((c) => c.connected).map((conn) => {
-                const checked = chat.activeConnectorIds.includes(conn.id);
-                return (
-                  <label
-                    key={conn.id}
-                    className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => onToggleChatConnector(conn.id)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
-                    />
-                    <span className="font-medium">{conn.name}</span>
-                    {conn.endpointOrRepo && (
-                      <span className="font-mono text-[11px] text-slate-400 truncate">
-                        · {conn.endpointOrRepo}
-                      </span>
-                    )}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Messages Feed OR Empty Welcome State */}
-      <div className="flex-1 space-y-4 pb-6">
+      <div
+        className={
+          chat.messages.length > 0
+            ? 'flex-1 rounded-2xl border border-slate-200/80 workflow-dots-light px-3.5 py-5 sm:px-5 space-y-6 mb-4'
+            : 'flex-1 space-y-4 pb-6'
+        }
+      >
         {chat.messages.length === 0 ? (
           <div className="py-10 sm:py-16 text-center space-y-6">
             <div className="space-y-2 max-w-xl mx-auto">
@@ -668,7 +570,7 @@ export function ChatWorkspace({
             </div>
           </div>
         ) : (
-          chat.messages.map((msg) => {
+          chat.messages.map((msg, idx) => {
             const msgPlan =
               plans.find((p) => p.id === msg.providerId) ?? currentPlan;
             const msgTheme =
@@ -676,9 +578,9 @@ export function ChatWorkspace({
 
             if (msg.role === 'user') {
               return (
-                <div key={msg.id} className="space-y-3">
+                <div key={msg.id} className="space-y-5">
                   <div className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl bg-slate-900 text-white px-4 py-3 space-y-2.5">
+                    <div className="max-w-[85%] rounded-2xl bg-slate-900 text-white px-4 py-3 space-y-2.5 shadow-xs">
                       {msg.attachments.length > 0 && (
                         <div className="flex flex-wrap gap-2">
                           {msg.attachments.map((att) => (
@@ -711,7 +613,7 @@ export function ChatWorkspace({
                     </div>
                   </div>
 
-                  {/* Automation-First Live Dispatch OR Inline Manual Backup Fallback */}
+                  {/* Fig 1 Step Card: Live Dispatching OR Request You Manual Backup */}
                   {msg.awaitingReply &&
                     msg.compiledPrompt &&
                     (() => {
@@ -725,60 +627,105 @@ export function ChatWorkspace({
                       });
 
                       if (dispatchingMsgId === msg.id) {
+                        const liveTokens = estimateTokenCount(streamingPreview);
+                        const channelLabel =
+                          msgChannel === 'local_cli'
+                            ? wt('autoRouteCli')
+                            : wt('autoRouteExt');
                         return (
-                          <div
+                          <article
                             data-testid="chat-auto-dispatching-card"
-                            className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 space-y-2.5 text-xs text-emerald-900"
+                            className="relative mt-3 rounded-xl border border-blue-200/90 bg-white px-4 pt-4 pb-3 shadow-xs space-y-3"
                           >
-                            <div className="flex items-center gap-3">
+                            <span className="absolute -top-2.5 left-3.5 inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-100 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 shadow-2xs">
+                              <Play className="h-2.5 w-2.5 fill-current" />
+                              <span>{wt('cardBadgeAction')}</span>
+                            </span>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-bold shrink-0 ${msgTheme.cls}`}
+                                >
+                                  {msgTheme.short}
+                                </span>
+                                <span className="text-sm font-semibold text-slate-900 truncate">
+                                  {msg.agentName ?? msgPlan.name}
+                                </span>
+                              </div>
+                              <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700">
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                <span>{channelLabel}</span>
+                              </div>
+                            </div>
+
+                            <p className="text-xs text-slate-600">
+                              {streamingPreview.trim()
+                                ? wt('cardStatusStreaming', {
+                                    plan: msg.agentName ?? msgPlan.name,
+                                    channel: channelLabel,
+                                  })
+                                : wt('cardStatusRunning', {
+                                    plan: msg.agentName ?? msgPlan.name,
+                                    channel: channelLabel,
+                                  })}
+                            </p>
+
+                            <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                              {summarizePromptSnippet(msg.content)}
+                            </div>
+
+                            {streamingPreview.trim() && (
+                              <div
+                                data-testid="chat-streaming-preview"
+                                className="rounded-lg border border-blue-100 bg-slate-50/50 px-3.5 py-2.5 text-slate-800 max-h-72 overflow-y-auto"
+                              >
+                                <MarkdownOutput content={streamingPreview} />
+                              </div>
+                            )}
+
+                            <footer className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                              <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-slate-700">
+                                <span
+                                  className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded text-[9px] font-bold ${msgTheme.cls}`}
+                                >
+                                  {msgTheme.short}
+                                </span>
+                                <span className="font-mono">{msg.modelId}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 tabular-nums">
+                                <Clock className="h-3 w-3 text-slate-400" />
+                                <span>{formatCardDurationSec(dispatchElapsedMs)}</span>
+                              </span>
+                              {liveTokens > 0 && (
+                                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 tabular-nums">
+                                  {wt('cardTokensCount', { count: liveTokens })}
+                                </span>
+                              )}
+                            </footer>
+                          </article>
+                        );
+                      }
+
+                      return (
+                        <article
+                          data-testid="chat-manual-backup-card"
+                          className="relative mt-3 rounded-xl border border-amber-200/90 bg-white px-4 pt-4 pb-3 shadow-xs space-y-3"
+                        >
+                          <span className="absolute -top-2.5 left-3.5 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 shadow-2xs">
+                            <MessageCircleQuestion className="h-3 w-3" />
+                            <span>{wt('cardBadgeRequestYou')}</span>
+                          </span>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <span
                                 className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-bold shrink-0 ${msgTheme.cls}`}
                               >
                                 {msgTheme.short}
                               </span>
-                              <Loader2 className="h-4 w-4 animate-spin text-emerald-600 shrink-0" />
-                              <span className="font-medium">
-                                {wt('autoDispatchingStatus', {
-                                  plan: msg.agentName ?? msgPlan.name,
-                                  channel:
-                                    msgChannel === 'local_cli'
-                                      ? wt('autoRouteCli')
-                                      : wt('autoRouteExt'),
-                                })}
-                              </span>
-                            </div>
-                            {streamingPreview.trim() && (
-                              <div
-                                data-testid="chat-streaming-preview"
-                                className="rounded-lg border border-emerald-200/80 bg-white px-3.5 py-2.5 text-slate-800 max-h-72 overflow-y-auto"
-                              >
-                                <MarkdownOutput content={streamingPreview} />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div
-                          data-testid="chat-manual-backup-card"
-                          className="rounded-xl border border-amber-200/90 bg-white overflow-hidden"
-                        >
-                          <div className="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200/70 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-900 min-w-0">
-                              <span
-                                className={`inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold shrink-0 ${msgTheme.cls}`}
-                              >
-                                {msgTheme.short}
-                              </span>
-                              <span className="rounded bg-amber-100 border border-amber-300/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900 whitespace-nowrap">
-                                {wt('chatManualBackupBadge')}
-                              </span>
-                              <span className="truncate text-slate-700">
-                                {msg.agentName ?? msgPlan.name} ·{' '}
-                                <span className="font-mono text-[11px] text-slate-500">
-                                  {msg.modelId}
-                                </span>
+                              <span className="text-sm font-semibold text-slate-900 truncate">
+                                {msg.agentName ?? msgPlan.name}
                               </span>
                             </div>
 
@@ -846,178 +793,447 @@ export function ChatWorkspace({
                             </div>
                           </div>
 
-                          <div className="p-3.5 space-y-2.5">
-                            {autoDispatchErrors[msg.id] ? (
-                              <div
+                          <p className="text-xs text-slate-600">
+                            {wt('cardStatusNeedsYouManual', { plan: msgPlan.name })}
+                          </p>
+
+                          {autoDispatchErrors[msg.id] && (
+                            <div
+                              role="alert"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700"
+                            >
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                              <span>{autoDispatchErrors[msg.id]}</span>
+                            </div>
+                          )}
+
+                          <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                            {summarizePromptSnippet(msg.content)}
+                          </div>
+
+                          <details className="rounded-lg border border-slate-200 bg-slate-50/70">
+                            <summary className="cursor-pointer select-none px-3 py-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900">
+                              {wt('compiledDispatchTitle', {
+                                plan: msg.agentName ?? msgPlan.name,
+                                model: msg.modelId,
+                              })}
+                            </summary>
+                            <pre className="px-3 pb-3 pt-1 text-xs font-mono text-slate-700 whitespace-pre-wrap max-h-36 overflow-y-auto border-t border-slate-200/70">
+                              {msg.compiledPrompt}
+                            </pre>
+                          </details>
+
+                          <div className="space-y-1.5">
+                            <label
+                              htmlFor={`chat-reply-${msg.id}`}
+                              className="block text-xs font-medium text-slate-700"
+                            >
+                              {wt('pasteReplyLabel', { plan: msgPlan.name })}
+                            </label>
+                            <textarea
+                              id={`chat-reply-${msg.id}`}
+                              rows={2}
+                              value={replyDrafts[msg.id] ?? ''}
+                              onChange={(e) =>
+                                setReplyDrafts((prev) => ({
+                                  ...prev,
+                                  [msg.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={wt('pasteReplyPlaceholder')}
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            />
+                            {replyErrors[msg.id] && (
+                              <p
                                 role="alert"
-                                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                                className="text-xs font-medium text-red-700"
                               >
-                                {autoDispatchErrors[msg.id]}
-                              </div>
-                            ) : (
-                              <p className="text-xs text-slate-600">
-                                {wt('chatManualBackupHint', {
-                                  plan: msgPlan.name,
-                                })}
+                                {replyErrors[msg.id]}
                               </p>
                             )}
-
-                            <details className="rounded-lg border border-slate-200 bg-slate-50/70">
-                              <summary className="cursor-pointer select-none px-3 py-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900">
-                                {wt('compiledDispatchTitle', {
-                                  plan: msg.agentName ?? msgPlan.name,
-                                  model: msg.modelId,
-                                })}
-                              </summary>
-                              <pre className="px-3 pb-3 pt-1 text-xs font-mono text-slate-700 whitespace-pre-wrap max-h-36 overflow-y-auto border-t border-slate-200/70">
-                                {msg.compiledPrompt}
-                              </pre>
-                            </details>
-
-                            <div className="space-y-1.5">
-                              <label
-                                htmlFor={`chat-reply-${msg.id}`}
-                                className="block text-xs font-medium text-slate-700"
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => handleCommitReply(msg.id)}
+                                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap"
                               >
-                                {wt('pasteReplyLabel', { plan: msgPlan.name })}
-                              </label>
-                              <textarea
-                                id={`chat-reply-${msg.id}`}
-                                rows={2}
-                                value={replyDrafts[msg.id] ?? ''}
-                                onChange={(e) =>
-                                  setReplyDrafts((prev) => ({
-                                    ...prev,
-                                    [msg.id]: e.target.value,
-                                  }))
-                                }
-                                placeholder={wt('pasteReplyPlaceholder')}
-                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                              />
-                              {replyErrors[msg.id] && (
-                                <p
-                                  role="alert"
-                                  className="text-xs font-medium text-red-700"
-                                >
-                                  {replyErrors[msg.id]}
-                                </p>
-                              )}
-                              <div className="flex justify-end">
-                                <button
-                                  type="button"
-                                  onClick={() => handleCommitReply(msg.id)}
-                                  className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap"
-                                >
-                                  <Check className="h-3.5 w-3.5" />
-                                  <span>{wt('saveReplyBtn')}</span>
-                                </button>
-                              </div>
+                                <Check className="h-3.5 w-3.5" />
+                                <span>{wt('saveReplyBtn')}</span>
+                              </button>
                             </div>
                           </div>
-                        </div>
+
+                          <footer className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-slate-700">
+                                <span
+                                  className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded text-[9px] font-bold ${msgTheme.cls}`}
+                                >
+                                  {msgTheme.short}
+                                </span>
+                                <span className="font-mono">{msg.modelId}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 tabular-nums">
+                                <Clock className="h-3 w-3 text-slate-400" />
+                                <span>0.0 sec</span>
+                              </span>
+                            </div>
+                            <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
+                              <AlertTriangle className="h-3 w-3" />
+                              <span>{wt('cardBadgeRequestYou')}</span>
+                            </span>
+                          </footer>
+                        </article>
                       );
                     })()}
                 </div>
               );
             }
 
-            // Assistant reply message
+            // Fig 1 Assistant Card: Output vs Request You
             const isLastMessage =
               chat.messages[chat.messages.length - 1]?.id === msg.id;
             const isSavedArtifact = Boolean(savedDeliverableIds[msg.id]);
-            const showActionFooter =
-              Boolean(onSaveDeliverable) ||
-              (isLastMessage &&
-                Boolean(nextAutoRelayLabel) &&
-                Boolean(onTriggerNextAutoRelay));
+            const stage = classifyChatReplyStage({ content: msg.content });
+            const isRequestYou = stage === 'request_you';
+            const prevUserMsg =
+              idx > 0 && chat.messages[idx - 1]?.role === 'user'
+                ? chat.messages[idx - 1]
+                : undefined;
+            const durationMs =
+              msg.durationMs ??
+              (prevUserMsg ? replyDurationsByUserMsgId[prevUserMsg.id] : undefined);
+            const tokenEstimate = estimateTokenCount(msg.content);
 
             return (
-              <div key={msg.id} className="flex items-start gap-3">
+              <article
+                key={msg.id}
+                data-testid="chat-assistant-card"
+                data-card-stage={stage}
+                className={`relative mt-3 rounded-xl border bg-white px-4 pt-4 pb-3 shadow-xs space-y-2.5 ${
+                  isRequestYou
+                    ? 'border-violet-200/90'
+                    : 'border-slate-200'
+                }`}
+              >
                 <span
-                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold shrink-0 mt-0.5 ${msgTheme.cls}`}
+                  data-testid="chat-card-stage-badge"
+                  className={`absolute -top-2.5 left-3.5 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold shadow-2xs ${
+                    isRequestYou
+                      ? 'border-violet-200 bg-violet-100 text-violet-800'
+                      : 'border-emerald-200 bg-emerald-100 text-emerald-700'
+                  }`}
                 >
-                  {msgTheme.short}
+                  {isRequestYou ? (
+                    <MessageCircleQuestion className="h-3 w-3" />
+                  ) : (
+                    <CheckCircle2 className="h-3 w-3" />
+                  )}
+                  <span>
+                    {isRequestYou
+                      ? wt('cardBadgeRequestYou')
+                      : wt('cardBadgeOutput')}
+                  </span>
                 </span>
-                <div className="flex-1 min-w-0 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 space-y-2">
-                  <div className="text-xs font-medium text-slate-500">
-                    {msg.agentName ? `${msg.agentName} · ${msgPlan.name}` : msgPlan.name} ·{' '}
-                    <span className="font-mono text-slate-600">{msg.modelId}</span>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-bold shrink-0 ${msgTheme.cls}`}
+                    >
+                      {msgTheme.short}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-900 truncate">
+                        {msg.agentName
+                          ? `${msg.agentName} · ${msgPlan.name}`
+                          : msgPlan.name}
+                      </div>
+                      <div
+                        className={`text-[11px] ${
+                          isRequestYou ? 'text-violet-700 font-medium' : 'text-slate-500'
+                        }`}
+                      >
+                        {isRequestYou
+                          ? wt('cardStatusNeedsYouQuestion', { plan: msgPlan.name })
+                          : wt('cardStatusCompleted', { plan: msgPlan.name })}
+                      </div>
+                    </div>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyDispatch(msg.id, msg.content)}
+                    aria-label={wt('copyPromptOnly')}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                  >
+                    {copiedMsgId === msg.id ? (
+                      <Check className="h-3 w-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="pt-0.5">
                   <MarkdownOutput content={msg.content} />
-                  {showActionFooter && (
-                    <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
-                      {onSaveDeliverable && (
+                </div>
+
+                <footer className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-slate-700">
+                      <span
+                        className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded text-[9px] font-bold ${msgTheme.cls}`}
+                      >
+                        {msgTheme.short}
+                      </span>
+                      <span className="font-mono">{msg.modelId}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 tabular-nums">
+                      <Clock className="h-3 w-3 text-slate-400" />
+                      <span>{formatCardDurationSec(durationMs)}</span>
+                    </span>
+                    <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 tabular-nums">
+                      {wt('cardTokensCount', { count: tokenEstimate })}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isRequestYou && (
+                      <button
+                        type="button"
+                        data-testid="chat-answer-question-btn"
+                        onClick={() => composerInputRef.current?.focus()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700 hover:bg-violet-100 whitespace-nowrap"
+                      >
+                        <MessageCircleQuestion className="h-3.5 w-3.5" />
+                        <span>{wt('cardQuickReplyBtn')}</span>
+                      </button>
+                    )}
+
+                    {onSaveDeliverable && (
+                      <button
+                        type="button"
+                        data-testid="save-deliverable-btn"
+                        onClick={() => {
+                          onSaveDeliverable(
+                            `${msg.agentName ?? msgPlan.name} · Deliverable.md`,
+                            msg.content
+                          );
+                          setSavedDeliverableIds((prev) => ({
+                            ...prev,
+                            [msg.id]: true,
+                          }));
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                          isSavedArtifact
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                      >
+                        {isSavedArtifact ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Pin className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {isSavedArtifact
+                            ? wt('chatSavedDeliverableBtn')
+                            : wt('chatSaveDeliverableBtn')}
+                        </span>
+                      </button>
+                    )}
+
+                    {isLastMessage &&
+                      nextAutoRelayLabel &&
+                      onTriggerNextAutoRelay && (
                         <button
                           type="button"
-                          data-testid="save-deliverable-btn"
-                          onClick={() => {
-                            onSaveDeliverable(
-                              `${msg.agentName ?? msgPlan.name} · Deliverable.md`,
-                              msg.content
-                            );
-                            setSavedDeliverableIds((prev) => ({
-                              ...prev,
-                              [msg.id]: true,
-                            }));
-                          }}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                            isSavedArtifact
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                          }`}
+                          data-testid="auto-relay-next-ai-btn"
+                          onClick={() => onTriggerNextAutoRelay(msg.content)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap"
                         >
-                          {isSavedArtifact ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          ) : (
-                            <Pin className="h-3.5 w-3.5" />
-                          )}
-                          <span>
-                            {isSavedArtifact
-                              ? wt('chatSavedDeliverableBtn')
-                              : wt('chatSaveDeliverableBtn')}
-                          </span>
+                          <Zap className="h-3.5 w-3.5" />
+                          <span>{nextAutoRelayLabel}</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      {isLastMessage &&
-                        nextAutoRelayLabel &&
-                        onTriggerNextAutoRelay && (
-                          <button
-                            type="button"
-                            data-testid="auto-relay-next-ai-btn"
-                            onClick={() => onTriggerNextAutoRelay(msg.content)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap"
-                          >
-                            <Zap className="h-3.5 w-3.5" />
-                            <span>{nextAutoRelayLabel}</span>
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                    </div>
-                  )}
-                </div>
-              </div>
+                  </div>
+                </footer>
+              </article>
             );
           })
         )}
       </div>
 
-      {/* Bottom Multimodal Chat Composer (Photo, File, Link, Send) */}
-      <div className="sticky bottom-3 mt-auto">
-        <div className="rounded-2xl border border-slate-300 bg-white shadow-sm overflow-hidden">
-          {/* Attachment Previews */}
+      {/* Fig 2 Bottom Multimodal Composer (Embedded Model Pill + Drag-Drop Zone) */}
+      <div className="sticky bottom-3 mt-auto space-y-2">
+        {/* Skills & Connectors Popover Drawer */}
+        {showContextDrawer && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-md grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Wand2 className="h-3.5 w-3.5 text-blue-600" />
+                  <span>{wt('navSkills')}</span>
+                </div>
+              </div>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {skills.filter((s) => s.enabled).map((skill) => {
+                  const checked = chat.activeSkillIds.includes(skill.id);
+                  return (
+                    <label
+                      key={skill.id}
+                      className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => onToggleChatSkill(skill.id)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                      />
+                      <span className="font-medium">{skill.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Plug className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{wt('navConnectors')}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowContextDrawer(false)}
+                  aria-label="Close context drawer"
+                  className="rounded p-0.5 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {connectors.filter((c) => c.connected).map((conn) => {
+                  const checked = chat.activeConnectorIds.includes(conn.id);
+                  return (
+                    <label
+                      key={conn.id}
+                      className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => onToggleChatConnector(conn.id)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                      />
+                      <span className="font-medium">{conn.name}</span>
+                      {conn.endpointOrRepo && (
+                        <span className="font-mono text-[11px] text-slate-400 truncate">
+                          · {conn.endpointOrRepo}
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div
+          className={`rounded-2xl border bg-white shadow-sm overflow-hidden transition-colors ${
+            isDraggingOver
+              ? 'border-indigo-400 ring-2 ring-indigo-200'
+              : 'border-slate-300'
+          }`}
+        >
+          {/* Fig 2 Dashed Drag-and-Drop & Browse Panel */}
+          {(isDraggingOver || showDropZone) && (
+            <div
+              data-testid="chat-dropzone"
+              className="mx-3 mt-3 rounded-xl border-2 border-dashed border-indigo-400/80 bg-gradient-to-b from-indigo-50/70 via-indigo-50/30 to-white px-4 py-5 text-center space-y-3 relative"
+            >
+              {!isDraggingOver && (
+                <button
+                  type="button"
+                  onClick={() => setShowDropZone(false)}
+                  aria-label="Close drop zone"
+                  className="absolute top-2 right-2 rounded-full p-1 text-indigo-400 hover:bg-indigo-100 hover:text-indigo-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <div className="space-y-0.5">
+                <p className="text-sm font-semibold text-indigo-700">
+                  {wt('dropZoneTitle')}
+                </p>
+                <p className="text-xs text-indigo-500/90">
+                  {wt('dropZoneSubtitle')}
+                </p>
+              </div>
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label={wt('attachFile')}
+                  title={wt('attachFile')}
+                  className="h-10 w-10 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs inline-flex items-center justify-center transition-transform hover:scale-105"
+                >
+                  <Upload className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  aria-label={wt('attachPhoto')}
+                  title={wt('attachPhoto')}
+                  className="h-10 w-10 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs inline-flex items-center justify-center transition-transform hover:scale-105"
+                >
+                  <ImageIcon className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDropZone(false);
+                    setShowLinkInput(true);
+                  }}
+                  aria-label={wt('attachLink')}
+                  title={wt('attachLink')}
+                  className="h-10 w-10 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs inline-flex items-center justify-center transition-transform hover:scale-105"
+                >
+                  <Link2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDropZone(false);
+                    setShowContextDrawer((prev) => !prev);
+                  }}
+                  aria-label={wt('chatToggleContext')}
+                  title={wt('chatToggleContext')}
+                  className="h-10 w-10 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs inline-flex items-center justify-center transition-transform hover:scale-105"
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Fig 2 Top Inline Attachment Chips */}
           {attachments.length > 0 && (
             <div className="px-4 pt-3 flex flex-wrap gap-2">
               {attachments.map((att) => (
                 <div
                   key={att.id}
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
                 >
                   {att.kind === 'image' && att.previewUrl ? (
                     <img
                       src={att.previewUrl}
                       alt={att.name}
                       referrerPolicy="no-referrer"
-                      className="h-8 w-8 rounded object-cover"
+                      className="h-6 w-6 rounded object-cover"
                     />
                   ) : att.kind === 'link' ? (
                     <Link2 className="h-3.5 w-3.5 text-blue-600 shrink-0" />
@@ -1060,7 +1276,7 @@ export function ChatWorkspace({
               <div className="flex items-center gap-1.5">
                 <button
                   type="submit"
-                  className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap"
+                  className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 whitespace-nowrap"
                 >
                   {wt('addLinkBtn')}
                 </button>
@@ -1084,26 +1300,27 @@ export function ChatWorkspace({
             </form>
           )}
 
-          {/* Message Input */}
-          <form onSubmit={handleSend} className="p-3 space-y-2.5">
+          {/* Message Input + Fig 2 Toolbar with Embedded Model Pill */}
+          <form onSubmit={handleSend} className="p-3 space-y-2">
             <textarea
+              ref={composerInputRef}
               rows={2}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
+              onPaste={handleComposerPaste}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   handleSend();
                 }
               }}
-              placeholder={customPlaceholder ?? wt('chatPlaceholder')}
-              aria-label={customPlaceholder ?? wt('chatPlaceholder')}
+              placeholder={customPlaceholder ?? wt('composerPlaceholderDrop')}
+              aria-label={customPlaceholder ?? wt('composerPlaceholderDrop')}
               className="w-full resize-none bg-transparent px-1.5 py-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
             />
 
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-              {/* Attachment Triggers: Photo, File, Link */}
-              <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <input
                   ref={photoInputRef}
                   type="file"
@@ -1120,45 +1337,208 @@ export function ChatWorkspace({
                   className="hidden"
                 />
 
+                {/* + Toggle Dropzone / Browse Panel */}
+                <button
+                  type="button"
+                  data-testid="composer-dropzone-toggle-btn"
+                  onClick={() => setShowDropZone((prev) => !prev)}
+                  aria-expanded={showDropZone}
+                  aria-label={wt('dropZoneTitle')}
+                  title={wt('dropZoneTitle')}
+                  className={`h-7 w-7 rounded-full inline-flex items-center justify-center transition-colors ${
+                    showDropZone
+                      ? 'bg-indigo-100 text-indigo-700'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  {showDropZone ? (
+                    <X className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                </button>
+
+                {/* Fig 2 Unified Model / Agent Pill inside Composer */}
+                <div
+                  data-testid="composer-model-pill"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 hover:bg-slate-100/80 px-2.5 py-1 text-xs transition-colors max-w-full"
+                >
+                  <span
+                    className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold shrink-0 ${badge.cls}`}
+                  >
+                    {badge.short}
+                  </span>
+
+                  {projectAgents &&
+                  projectAgents.length > 0 &&
+                  selectedProjectAgent &&
+                  onSelectProjectAgent ? (
+                    <div className="relative inline-flex items-center min-w-0">
+                      <label htmlFor="project-chat-agent-select" className="sr-only">
+                        {wt('projectChatAgentLabel')}
+                      </label>
+                      <select
+                        id="project-chat-agent-select"
+                        data-testid="project-chat-agent-select"
+                        value={selectedProjectAgent.id}
+                        onChange={(e) => onSelectProjectAgent(e.target.value)}
+                        className="appearance-none bg-transparent pr-4 font-semibold text-slate-800 focus:outline-none truncate max-w-[230px]"
+                      >
+                        {projectAgents.map((agent) => {
+                          const agentPlan = plans.find((p) => p.id === agent.providerId);
+                          return (
+                            <option key={agent.id} value={agent.id}>
+                              {agent.name}: {agentPlan?.name ?? agent.providerId} ·{' '}
+                              {agent.modelId}
+                              {!agent.enabled ? ` [${wt('mindmapPausedTag')}]` : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <ChevronDown className="h-3 w-3 text-slate-400 pointer-events-none absolute right-0" />
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-1 min-w-0">
+                      <label htmlFor="chat-provider-select" className="sr-only">
+                        {wt('chatModelLabel')}
+                      </label>
+                      <select
+                        id="chat-provider-select"
+                        value={chat.providerId}
+                        onChange={(e) => {
+                          const nextProvider = e.target.value as ProviderId;
+                          const nextPlan = plans.find((p) => p.id === nextProvider);
+                          onChangeProviderModel(
+                            nextProvider,
+                            nextPlan?.defaultModel ?? chat.modelId
+                          );
+                        }}
+                        className="bg-transparent font-semibold text-slate-900 focus:outline-none cursor-pointer"
+                      >
+                        {subscribedPlans.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.planLabel.replace(/\s*Subscription$/i, '')}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-slate-400 font-medium">:</span>
+                      <label htmlFor="chat-model-select" className="sr-only">
+                        Model
+                      </label>
+                      <div className="relative inline-flex items-center min-w-0">
+                        <select
+                          id="chat-model-select"
+                          value={chat.modelId}
+                          onChange={(e) =>
+                            onChangeProviderModel(chat.providerId, e.target.value)
+                          }
+                          className="appearance-none bg-transparent pr-4 font-medium text-slate-700 focus:outline-none truncate max-w-[165px] cursor-pointer"
+                        >
+                          {currentPlan.availableModels.map((model) => (
+                            <option key={model.id} value={model.id}>
+                              {model.label}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="h-3 w-3 text-slate-400 pointer-events-none absolute right-0" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact Quick Triggers (Photo, File, Link, Skills/Connectors, Route) */}
                 <button
                   type="button"
                   onClick={() => photoInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap"
+                  aria-label={wt('attachPhoto')}
+                  title={wt('attachPhoto')}
+                  className="h-7 w-7 rounded-full inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 >
                   <ImageIcon className="h-3.5 w-3.5" />
-                  <span>{wt('attachPhoto')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap"
+                  aria-label={wt('attachFile')}
+                  title={wt('attachFile')}
+                  className="h-7 w-7 rounded-full inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 >
-                  <FileText className="h-3.5 w-3.5" />
-                  <span>{wt('attachFile')}</span>
+                  <Paperclip className="h-3.5 w-3.5" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowLinkInput((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+                  aria-label={wt('attachLink')}
+                  title={wt('attachLink')}
+                  className={`h-7 w-7 rounded-full inline-flex items-center justify-center ${
                     showLinkInput
-                      ? 'bg-blue-50 text-blue-700'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-indigo-50 text-indigo-700'
+                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
                   <Link2 className="h-3.5 w-3.5" />
-                  <span>{wt('attachLink')}</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowContextDrawer((prev) => !prev)}
+                  aria-expanded={showContextDrawer}
+                  title={wt('chatContextActive', {
+                    skills: activeSkills.length,
+                    connectors: activeConnectors.length,
+                  })}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    showContextDrawer
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3 w-3" />
+                  <span>{activeSkills.length + activeConnectors.length}</span>
+                </button>
+
+                {onOpenBridgeModal && (
+                  <button
+                    type="button"
+                    data-testid="chat-route-status-btn"
+                    onClick={onOpenBridgeModal}
+                    className={`hidden sm:inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                      activeProviderRoute === 'local_cli'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/70'
+                        : activeProviderRoute === 'browser_extension'
+                          ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100/70'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {activeProviderRoute === 'local_cli' ? (
+                      <Terminal className="h-3 w-3" />
+                    ) : activeProviderRoute === 'browser_extension' ? (
+                      <Chrome className="h-3 w-3" />
+                    ) : (
+                      <Zap className="h-3 w-3 text-slate-400" />
+                    )}
+                    <span>
+                      {activeProviderRoute === 'local_cli'
+                        ? wt('autoRouteCli')
+                        : activeProviderRoute === 'browser_extension'
+                          ? wt('autoRouteExt')
+                          : wt('autoRouteManual')}
+                    </span>
+                  </button>
+                )}
               </div>
 
               <button
                 type="submit"
+                data-testid="composer-send-btn"
                 disabled={!inputText.trim() && attachments.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40 whitespace-nowrap"
+                aria-label={wt('sendToAi')}
+                title={wt('sendToAi')}
+                className="h-8 w-8 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 inline-flex items-center justify-center transition-colors shrink-0"
               >
-                <Send className="h-3.5 w-3.5" />
-                <span>{wt('sendToAi')}</span>
+                <ArrowUp className="h-4 w-4" />
               </button>
             </div>
           </form>

@@ -15,7 +15,6 @@ import {
   Link2,
   Loader2,
   MessageCircleQuestion,
-  Paperclip,
   Pin,
   Play,
   Plug,
@@ -137,6 +136,7 @@ export function ChatWorkspace({
   const [linkError, setLinkError] = useState('');
   const [showContextDrawer, setShowContextDrawer] = useState(false);
   const [showDropZone, setShowDropZone] = useState(false);
+  const [showModelPicker, setShowModelPicker] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
@@ -158,6 +158,28 @@ export function ChatWorkspace({
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const modelPickerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showModelPicker) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        modelPickerRef.current &&
+        !modelPickerRef.current.contains(e.target as Node)
+      ) {
+        setShowModelPicker(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowModelPicker(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showModelPicker]);
 
   const subscribedPlans = useMemo(() => {
     const active = plans.filter((p) => p.subscribed);
@@ -1143,7 +1165,7 @@ export function ChatWorkspace({
         )}
 
         <div
-          className={`rounded-2xl border bg-white shadow-sm overflow-hidden transition-colors ${
+          className={`rounded-2xl border bg-white shadow-sm overflow-visible transition-colors ${
             isDraggingOver
               ? 'border-indigo-400 ring-2 ring-indigo-200'
               : 'border-slate-300'
@@ -1358,128 +1380,149 @@ export function ChatWorkspace({
                   )}
                 </button>
 
-                {/* Fig 2 Unified Model / Agent Pill inside Composer */}
-                <div
-                  data-testid="composer-model-pill"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 hover:bg-slate-100/80 px-2.5 py-1 text-xs transition-colors max-w-full"
-                >
-                  <span
-                    className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold shrink-0 ${badge.cls}`}
+                {/* Fig 2 Unified Model / Agent Pill + Upward Popover */}
+                <div ref={modelPickerRef} className="relative">
+                  <button
+                    type="button"
+                    data-testid="composer-model-pill"
+                    aria-haspopup="listbox"
+                    aria-expanded={showModelPicker}
+                    onClick={() => setShowModelPicker((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 hover:bg-slate-100/80 px-2.5 py-1 text-xs transition-colors max-w-full"
                   >
-                    {badge.short}
-                  </span>
+                    <span
+                      className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold shrink-0 ${badge.cls}`}
+                    >
+                      {badge.short}
+                    </span>
 
-                  {projectAgents &&
-                  projectAgents.length > 0 &&
-                  selectedProjectAgent &&
-                  onSelectProjectAgent ? (
-                    <div className="relative inline-flex items-center min-w-0">
-                      <label htmlFor="project-chat-agent-select" className="sr-only">
-                        {wt('projectChatAgentLabel')}
-                      </label>
-                      <select
-                        id="project-chat-agent-select"
+                    {projectAgents &&
+                    projectAgents.length > 0 &&
+                    selectedProjectAgent &&
+                    onSelectProjectAgent ? (
+                      <span
                         data-testid="project-chat-agent-select"
-                        value={selectedProjectAgent.id}
-                        onChange={(e) => onSelectProjectAgent(e.target.value)}
-                        className="appearance-none bg-transparent pr-4 font-semibold text-slate-800 focus:outline-none truncate max-w-[230px]"
+                        className="font-semibold text-slate-800 truncate max-w-[230px]"
                       >
-                        {projectAgents.map((agent) => {
-                          const agentPlan = plans.find((p) => p.id === agent.providerId);
-                          return (
-                            <option key={agent.id} value={agent.id}>
-                              {agent.name}: {agentPlan?.name ?? agent.providerId} ·{' '}
-                              {agent.modelId}
-                              {!agent.enabled ? ` [${wt('mindmapPausedTag')}]` : ''}
-                            </option>
-                          );
-                        })}
-                      </select>
-                      <ChevronDown className="h-3 w-3 text-slate-400 pointer-events-none absolute right-0" />
-                    </div>
-                  ) : (
-                    <div className="inline-flex items-center gap-1 min-w-0">
-                      <label htmlFor="chat-provider-select" className="sr-only">
-                        {wt('chatModelLabel')}
-                      </label>
-                      <select
-                        id="chat-provider-select"
-                        value={chat.providerId}
-                        onChange={(e) => {
-                          const nextProvider = e.target.value as ProviderId;
-                          const nextPlan = plans.find((p) => p.id === nextProvider);
-                          onChangeProviderModel(
-                            nextProvider,
-                            nextPlan?.defaultModel ?? chat.modelId
-                          );
-                        }}
-                        className="bg-transparent font-semibold text-slate-900 focus:outline-none cursor-pointer"
-                      >
-                        {subscribedPlans.map((plan) => (
-                          <option key={plan.id} value={plan.id}>
-                            {plan.planLabel.replace(/\s*Subscription$/i, '')}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="text-slate-400 font-medium">:</span>
-                      <label htmlFor="chat-model-select" className="sr-only">
-                        Model
-                      </label>
-                      <div className="relative inline-flex items-center min-w-0">
-                        <select
-                          id="chat-model-select"
-                          value={chat.modelId}
-                          onChange={(e) =>
-                            onChangeProviderModel(chat.providerId, e.target.value)
-                          }
-                          className="appearance-none bg-transparent pr-4 font-medium text-slate-700 focus:outline-none truncate max-w-[165px] cursor-pointer"
-                        >
-                          {currentPlan.availableModels.map((model) => (
-                            <option key={model.id} value={model.id}>
-                              {model.label}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="h-3 w-3 text-slate-400 pointer-events-none absolute right-0" />
-                      </div>
+                        {selectedProjectAgent.name}:{' '}
+                        <span className="font-medium text-slate-600">
+                          {selectedProjectAgent.modelId}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 min-w-0">
+                        <span className="font-semibold text-slate-900">
+                          {currentPlan.planLabel.replace(/\s*Subscription$/i, '')}
+                        </span>
+                        <span className="text-slate-400 font-medium">:</span>
+                        <span className="font-medium text-slate-700 truncate max-w-[165px]">
+                          {currentPlan.availableModels.find((m) => m.id === chat.modelId)
+                            ?.label ?? chat.modelId}
+                        </span>
+                      </span>
+                    )}
+                    <ChevronDown className="h-3 w-3 text-slate-400 shrink-0" />
+                  </button>
+
+                  {showModelPicker && (
+                    <div
+                      role="listbox"
+                      data-testid="composer-model-menu"
+                      className="absolute bottom-full left-0 mb-2 w-72 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white text-slate-900 shadow-lg p-1.5 z-50 space-y-1"
+                    >
+                      {projectAgents &&
+                      projectAgents.length > 0 &&
+                      selectedProjectAgent &&
+                      onSelectProjectAgent
+                        ? projectAgents.map((agent) => {
+                            const agentPlan = plans.find((p) => p.id === agent.providerId);
+                            const agentBadge =
+                              PROVIDER_SHORT[agent.providerId] ?? PROVIDER_SHORT.claude;
+                            const isSelected = agent.id === selectedProjectAgent.id;
+                            return (
+                              <button
+                                key={agent.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => {
+                                  onSelectProjectAgent(agent.id);
+                                  setShowModelPicker(false);
+                                }}
+                                className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                                  isSelected
+                                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                                    : 'text-slate-800 hover:bg-slate-50'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className={`inline-flex h-4 w-4 items-center justify-center rounded text-[9px] font-bold shrink-0 ${agentBadge.cls}`}
+                                  >
+                                    {agentBadge.short}
+                                  </span>
+                                  <span className="truncate">
+                                    {agent.name} ·{' '}
+                                    <span className="font-mono text-[11px] text-slate-500">
+                                      {agentPlan?.name ?? agent.providerId} / {agent.modelId}
+                                    </span>
+                                    {!agent.enabled ? ` [${wt('mindmapPausedTag')}]` : ''}
+                                  </span>
+                                </span>
+                                {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                              </button>
+                            );
+                          })
+                        : subscribedPlans.map((plan) => {
+                            const planBadge =
+                              PROVIDER_SHORT[plan.id] ?? PROVIDER_SHORT.claude;
+                            return (
+                              <div key={plan.id} className="py-1">
+                                <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+                                  <span
+                                    className={`inline-flex h-4 w-4 items-center justify-center rounded text-[9px] font-bold ${planBadge.cls}`}
+                                  >
+                                    {planBadge.short}
+                                  </span>
+                                  <span>
+                                    {plan.planLabel.replace(/\s*Subscription$/i, '')}
+                                  </span>
+                                </div>
+                                <div className="space-y-0.5 mt-0.5">
+                                  {plan.availableModels.map((model) => {
+                                    const isSelected =
+                                      chat.providerId === plan.id &&
+                                      chat.modelId === model.id;
+                                    return (
+                                      <button
+                                        key={model.id}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={isSelected}
+                                        onClick={() => {
+                                          onChangeProviderModel(plan.id, model.id);
+                                          setShowModelPicker(false);
+                                        }}
+                                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                                          isSelected
+                                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                                            : 'text-slate-800 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        <span className="truncate">{model.label}</span>
+                                        {isSelected && (
+                                          <Check className="h-3.5 w-3.5 shrink-0" />
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
                     </div>
                   )}
                 </div>
-
-                {/* Compact Quick Triggers (Photo, File, Link, Skills/Connectors, Route) */}
-                <button
-                  type="button"
-                  onClick={() => photoInputRef.current?.click()}
-                  aria-label={wt('attachPhoto')}
-                  title={wt('attachPhoto')}
-                  className="h-7 w-7 rounded-full inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                >
-                  <ImageIcon className="h-3.5 w-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  aria-label={wt('attachFile')}
-                  title={wt('attachFile')}
-                  className="h-7 w-7 rounded-full inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                >
-                  <Paperclip className="h-3.5 w-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowLinkInput((prev) => !prev)}
-                  aria-label={wt('attachLink')}
-                  title={wt('attachLink')}
-                  className={`h-7 w-7 rounded-full inline-flex items-center justify-center ${
-                    showLinkInput
-                      ? 'bg-indigo-50 text-indigo-700'
-                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                </button>
 
                 <button
                   type="button"

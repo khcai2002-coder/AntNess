@@ -419,7 +419,11 @@ export function ReviewBoardWorkspace({
     );
   };
 
-  const handleSubmitReply = (userMessageId: string, replyText: string) => {
+  const handleSubmitReply = (
+    userMessageId: string,
+    replyText: string,
+    durationMs?: number
+  ) => {
     const now = new Date().toISOString();
     const targetMsg = activeThread.messages.find((m) => m.id === userMessageId);
     const providerId =
@@ -441,6 +445,7 @@ export function ReviewBoardWorkspace({
         content: replyText,
         attachments: [],
         createdAt: now,
+        ...(typeof durationMs === 'number' ? { durationMs } : {}),
       },
     ]);
   };

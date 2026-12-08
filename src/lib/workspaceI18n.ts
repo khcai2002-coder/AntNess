@@ -277,6 +277,21 @@ const EN = {
     'Auto Bridge is not connected for {plan}. Use this backup handoff or connect Local CLI / Chrome Extension.',
   chatSaveDeliverableBtn: 'Save to Artifacts',
   chatSavedDeliverableBtn: 'Saved to Artifacts',
+  cardBadgeAction: 'Action',
+  cardBadgeOutput: 'Output',
+  cardBadgeRequestYou: 'Request You',
+  cardStatusStreaming: 'Streaming live response from {plan} via {channel}...',
+  cardStatusRunning: 'Running {plan} via {channel}...',
+  cardStatusNeedsYouManual: 'Needs your reply or {plan} response to continue',
+  cardStatusNeedsYouQuestion: '{plan} is waiting for your answer or confirmation',
+  cardStatusCompleted: 'Completed by {plan}',
+  cardTokensCount: '{count} Tokens',
+  cardQuickReplyBtn: 'Answer this',
+  dropZoneTitle: 'Drop anything here or browse',
+  dropZoneSubtitle: 'Docs, images, code files, links & more',
+  composerPlaceholderDrop: 'Ask anything, or drag & drop files and images here...',
+  uploadTooLargeError: '"{name}" exceeds the {maxMb} MB per-file limit.',
+  uploadMaxCountError: 'You can attach up to {max} items per message.',
 } as const;
 
 export type WorkspaceTextKey = keyof typeof EN;

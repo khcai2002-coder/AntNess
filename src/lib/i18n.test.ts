@@ -104,3 +104,53 @@ test('reply language directive integrates into subscription handoff packets when
 
   assert.ok(!packetWithoutLang.includes('Write your response in'));
 });
+
+test('all supported locales localize chat step-card, dropzone, and upload limit workspace keys', async () => {
+  const [zhCN, zhTW, ja, ko, es] = await Promise.all([
+    import('./locales/zh-CN'),
+    import('./locales/zh-TW'),
+    import('./locales/ja'),
+    import('./locales/ko'),
+    import('./locales/es'),
+  ]);
+
+  const localeWorkspaceDicts = [
+    { code: 'zh-CN', dict: zhCN.workspaceMessages },
+    { code: 'zh-TW', dict: zhTW.workspaceMessages },
+    { code: 'ja', dict: ja.workspaceMessages },
+    { code: 'ko', dict: ko.workspaceMessages },
+    { code: 'es', dict: es.workspaceMessages },
+  ];
+
+  const requiredWorkspaceKeys = [
+    'cardBadgeAction',
+    'cardBadgeOutput',
+    'cardBadgeRequestYou',
+    'cardStatusStreaming',
+    'cardStatusRunning',
+    'cardStatusNeedsYouManual',
+    'cardStatusNeedsYouQuestion',
+    'cardStatusCompleted',
+    'cardTokensCount',
+    'cardQuickReplyBtn',
+    'dropZoneTitle',
+    'dropZoneSubtitle',
+    'composerPlaceholderDrop',
+    'uploadTooLargeError',
+    'uploadMaxCountError',
+  ] as const;
+
+  for (const { code, dict } of localeWorkspaceDicts) {
+    for (const key of requiredWorkspaceKeys) {
+      assert.equal(
+        typeof dict[key],
+        'string',
+        `Missing workspace key "${key}" in locale "${code}"`
+      );
+      assert.ok(
+        dict[key]!.trim().length > 0,
+        `Empty workspace translation for "${key}" in locale "${code}"`
+      );
+    }
+  }
+});

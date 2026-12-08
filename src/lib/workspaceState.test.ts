@@ -43,11 +43,13 @@ test('workspaceReducer creates chats, sends messages, and records assistant repl
     type: 'SUBMIT_CHAT_REPLY',
     userMessageId: activeChat.messages[0].id,
     replyText: 'Looks solid with Origin check.',
+    durationMs: 2450,
   });
   const updatedChat = state.chats.find((c) => c.id === chatId)!;
   assert.equal(updatedChat.messages.length, 2);
   assert.equal(updatedChat.messages[0].awaitingReply, false);
   assert.equal(updatedChat.messages[1].role, 'assistant');
+  assert.equal(updatedChat.messages[1].durationMs, 2450);
 });
 
 test('workspaceReducer cascades skill deletion across projects and chats', () => {

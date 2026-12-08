@@ -59,7 +59,11 @@ interface WorkspaceContextValue extends WorkspaceState {
     attachments: ChatAttachment[],
     compiledPrompt: string
   ) => void;
-  submitChatAssistantReply: (userMessageId: string, replyText: string) => void;
+  submitChatAssistantReply: (
+    userMessageId: string,
+    replyText: string,
+    durationMs?: number
+  ) => void;
   createProject: (project: ProjectWorkspace) => void;
   selectProject: (projectId: string) => void;
   deleteProject: (projectId: string) => void;
@@ -318,8 +322,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           attachments,
           compiledPrompt,
         }),
-      submitChatAssistantReply: (userMessageId: string, replyText: string) =>
-        dispatch({ type: 'SUBMIT_CHAT_REPLY', userMessageId, replyText }),
+      submitChatAssistantReply: (
+        userMessageId: string,
+        replyText: string,
+        durationMs?: number
+      ) =>
+        dispatch({
+          type: 'SUBMIT_CHAT_REPLY',
+          userMessageId,
+          replyText,
+          durationMs,
+        }),
       createProject: (project: ProjectWorkspace) =>
         dispatch({ type: 'CREATE_PROJECT', project }),
       selectProject: (projectId: string) =>

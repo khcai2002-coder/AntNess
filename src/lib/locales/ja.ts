@@ -367,6 +367,21 @@ const JA: Partial<Record<WorkspaceTextKey, string>> = {
   connectorsTitle: 'コネクタ＆ツール連携',
   connectorConnected: '接続済み',
   connectorDisconnected: '未接続',
+  cardBadgeAction: 'Action・実行中',
+  cardBadgeOutput: 'Output・完了',
+  cardBadgeRequestYou: 'Request You・要確認',
+  cardStatusStreaming: '{channel} 経由で {plan} の応答をストリーミング受信中...',
+  cardStatusRunning: '{channel} 経由で {plan} を実行中...',
+  cardStatusNeedsYouManual: '操作が必要です：自動再送するか、下に {plan} の返信を貼り付けて続行してください',
+  cardStatusNeedsYouQuestion: '{plan} があなたの回答または確認を待っています',
+  cardStatusCompleted: '{plan} が応答を完了しました',
+  cardTokensCount: '{count} トークン',
+  cardQuickReplyBtn: '回答する',
+  dropZoneTitle: 'ファイルや画像をここにドロップ、または下から選択',
+  dropZoneSubtitle: 'ドキュメント、画像、コードファイル、リンクなどに対応',
+  composerPlaceholderDrop: 'メッセージを入力、またはファイルや画像をここにドラッグ＆ドロップ...',
+  uploadTooLargeError: '「{name}」は1ファイルあたり {maxMb} MB の上限を超えています。',
+  uploadMaxCountError: '1件のメッセージにつき最大 {max} 個まで添付できます。',
 };
 
 export const messages: TranslationDict = JA_MESSAGES;

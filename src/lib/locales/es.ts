@@ -367,6 +367,21 @@ const ES: Partial<Record<WorkspaceTextKey, string>> = {
   connectorsTitle: 'Conectores y herramientas',
   connectorConnected: 'Conectado',
   connectorDisconnected: 'Desconectado',
+  cardBadgeAction: 'Action · En curso',
+  cardBadgeOutput: 'Output · Completado',
+  cardBadgeRequestYou: 'Request You · Tu turno',
+  cardStatusStreaming: 'Recibiendo respuesta en vivo de {plan} vía {channel}...',
+  cardStatusRunning: 'Ejecutando {plan} vía {channel}...',
+  cardStatusNeedsYouManual: 'Requiere tu respuesta o pegar la salida de {plan} para continuar',
+  cardStatusNeedsYouQuestion: '{plan} está esperando tu respuesta o confirmación',
+  cardStatusCompleted: 'Completado por {plan}',
+  cardTokensCount: '{count} tokens',
+  cardQuickReplyBtn: 'Responder',
+  dropZoneTitle: 'Suelta cualquier archivo aquí o explora abajo',
+  dropZoneSubtitle: 'Documentos, imágenes, código, enlaces y más',
+  composerPlaceholderDrop: 'Pregunta lo que quieras o arrastra archivos e imágenes aquí...',
+  uploadTooLargeError: '"{name}" supera el límite de {maxMb} MB por archivo.',
+  uploadMaxCountError: 'Puedes adjuntar hasta {max} elementos por mensaje.',
 };
 
 export const messages: TranslationDict = ES_MESSAGES;

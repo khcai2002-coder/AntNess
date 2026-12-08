@@ -28,9 +28,27 @@ test('classifyChatReplyStage distinguishes Action, Request You, and Output cards
   );
   assert.equal(
     classifyChatReplyStage({
-      content: '已完成第一步分析，请选择你偏好的方案：',
+      content: '已完成第一步分析，请选择你偏好的方案：\n1. 轻量 SQLite\n2. 完整 Postgres',
     }),
     'request_you'
+  );
+  assert.equal(
+    classifyChatReplyStage({
+      content: '为什么这样做？因为这样可以避免重复渲染。',
+    }),
+    'output'
+  );
+  assert.equal(
+    classifyChatReplyStage({
+      content: '你可能会问：要不要拆组件？答案是肯定的，我们已经拆分完成。',
+    }),
+    'output'
+  );
+  assert.equal(
+    classifyChatReplyStage({
+      content: '### Why use Context?\nSee https://example.com/docs?tab=state for benchmarks.',
+    }),
+    'output'
   );
   assert.equal(
     classifyChatReplyStage({

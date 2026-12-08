@@ -366,6 +366,21 @@ const KO: Partial<Record<WorkspaceTextKey, string>> = {
   connectorsTitle: '커넥터 & 도구 연동',
   connectorConnected: '연결됨',
   connectorDisconnected: '미연결',
+  cardBadgeAction: 'Action · 실행 중',
+  cardBadgeOutput: 'Output · 완료',
+  cardBadgeRequestYou: 'Request You · 응답 필요',
+  cardStatusStreaming: '{channel}을(를) 통해 {plan} 실시간 응답 수신 중...',
+  cardStatusRunning: '{channel}을(를) 통해 {plan} 실행 중...',
+  cardStatusNeedsYouManual: '응답이 필요합니다: 자동 재전송하거나 아래에 {plan} 응답을 붙여넣어 계속하세요',
+  cardStatusNeedsYouQuestion: '{plan}이(가) 회원님의 답변이나 확인을 기다리고 있습니다',
+  cardStatusCompleted: '{plan} 응답 완료',
+  cardTokensCount: '{count} 토큰',
+  cardQuickReplyBtn: '답변하기',
+  dropZoneTitle: '파일이나 이미지를 여기에 놓거나 아래에서 찾아보기',
+  dropZoneSubtitle: '문서, 이미지, 코드 파일, 링크 등 지원',
+  composerPlaceholderDrop: '메시지를 입력하거나 파일/이미지를 여기에 드래그 앤 드롭하세요...',
+  uploadTooLargeError: '"{name}" 파일이 최대 {maxMb} MB 제한을 초과했습니다.',
+  uploadMaxCountError: '메시지당 최대 {max}개까지 첨부할 수 있습니다.',
 };
 
 export const messages: TranslationDict = KO_MESSAGES;

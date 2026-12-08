@@ -614,6 +614,8 @@ const ZH_CN: Record<WorkspaceTextKey, string> = {
   dropZoneTitle: '拖入任意文件或图片到这里，或点击下方浏览',
   dropZoneSubtitle: '支持文档、截图图片、代码文件、链接等',
   composerPlaceholderDrop: '输入消息，或直接把文件 / 图片拖到这里...',
+  uploadTooLargeError: '「{name}」超过单文件 {maxMb} MB 大小限制。',
+  uploadMaxCountError: '单条消息最多只能添加 {max} 个附件。',
 };
 
 export const messages: TranslationDict = ZH_CN_MESSAGES;

@@ -274,8 +274,8 @@ export default function App() {
   );
 
   const handleSubmitChatAssistantReply = useCallback(
-    (userMessageId: string, replyText: string) => {
-      submitChatAssistantReply(userMessageId, replyText);
+    (userMessageId: string, replyText: string, durationMs?: number) => {
+      submitChatAssistantReply(userMessageId, replyText, durationMs);
     },
     [submitChatAssistantReply]
   );

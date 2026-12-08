@@ -33,7 +33,12 @@ export type WorkspaceAction =
       attachments: ChatAttachment[];
       compiledPrompt: string;
     }
-  | { type: 'SUBMIT_CHAT_REPLY'; userMessageId: string; replyText: string }
+  | {
+      type: 'SUBMIT_CHAT_REPLY';
+      userMessageId: string;
+      replyText: string;
+      durationMs?: number;
+    }
   | { type: 'CREATE_PROJECT'; project: ProjectWorkspace }
   | { type: 'SELECT_PROJECT'; projectId: string }
   | { type: 'DELETE_PROJECT'; projectId: string }
@@ -198,6 +203,9 @@ export function workspaceReducer(
                 content: action.replyText,
                 attachments: [],
                 createdAt: now,
+                ...(typeof action.durationMs === 'number'
+                  ? { durationMs: action.durationMs }
+                  : {}),
               },
             ],
           };

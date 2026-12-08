@@ -290,6 +290,8 @@ const EN = {
   dropZoneTitle: 'Drop anything here or browse',
   dropZoneSubtitle: 'Docs, images, code files, links & more',
   composerPlaceholderDrop: 'Ask anything, or drag & drop files and images here...',
+  uploadTooLargeError: '"{name}" exceeds the {maxMb} MB per-file limit.',
+  uploadMaxCountError: 'You can attach up to {max} items per message.',
 } as const;
 
 export type WorkspaceTextKey = keyof typeof EN;

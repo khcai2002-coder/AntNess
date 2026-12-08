@@ -382,6 +382,21 @@ const ZH_TW: Partial<Record<WorkspaceTextKey, string>> = {
   configureBtn: '設定',
   connectBtn: '連接',
   disconnectBtn: '中斷連接',
+  cardBadgeAction: 'Action · 執行中',
+  cardBadgeOutput: 'Output · 已完成',
+  cardBadgeRequestYou: 'Request You · 需要你',
+  cardStatusStreaming: '正在透過 {channel} 即時接收 {plan} 的輸出...',
+  cardStatusRunning: '正在透過 {channel} 呼叫 {plan} 處理目前任務...',
+  cardStatusNeedsYouManual: '需要你操作：自動重送或在下方貼上 {plan} 的回覆以繼續',
+  cardStatusNeedsYouQuestion: '{plan} 正在等待你的回答或確認',
+  cardStatusCompleted: '{plan} 已完成本步輸出',
+  cardTokensCount: '{count} Tokens',
+  cardQuickReplyBtn: '前往回答',
+  dropZoneTitle: '拖入任意檔案或圖片到這裡，或點擊下方瀏覽',
+  dropZoneSubtitle: '支援文件、截圖圖片、程式碼檔案、連結等',
+  composerPlaceholderDrop: '輸入訊息，或直接把檔案 / 圖片拖到這裡...',
+  uploadTooLargeError: '「{name}」超過單一檔案 {maxMb} MB 大小限制。',
+  uploadMaxCountError: '單則訊息最多只能新增 {max} 個附件。',
 };
 
 export const messages: TranslationDict = ZH_TW_MESSAGES;

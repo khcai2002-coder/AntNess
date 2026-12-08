@@ -70,7 +70,11 @@ interface ChatWorkspaceProps {
     attachments: ChatAttachment[],
     compiledPrompt: string
   ) => void;
-  onSubmitAssistantReply: (userMessageId: string, replyText: string) => void;
+  onSubmitAssistantReply: (
+    userMessageId: string,
+    replyText: string,
+    durationMs?: number
+  ) => void;
   embedded?: boolean;
   contextNotice?: string;
   customPlaceholder?: string;
@@ -92,6 +96,11 @@ interface ChatWorkspaceProps {
     replyLanguageDirective?: string;
   }) => string;
 }
+
+const MAX_ATTACHMENT_MB = 10;
+const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024;
+const MAX_ATTACHMENTS_PER_MESSAGE = 10;
+const MAX_TEXT_READ_BYTES = 24_000;
 
 const PROVIDER_SHORT: Record<ProviderId, { short: string; cls: string }> = {
   claude: { short: 'C', cls: 'bg-amber-600 text-white' },
@@ -131,6 +140,7 @@ export function ChatWorkspace({
 
   const [inputText, setInputText] = useState('');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkError, setLinkError] = useState('');
@@ -159,9 +169,19 @@ export function ChatWorkspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const modelMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!showModelPicker) return;
+    const focusTimer = window.requestAnimationFrame(() => {
+      const selectedOption =
+        modelMenuRef.current?.querySelector<HTMLButtonElement>(
+          '[role="option"][aria-selected="true"]'
+        ) ??
+        modelMenuRef.current?.querySelector<HTMLButtonElement>('[role="option"]');
+      selectedOption?.focus();
+    });
     const handlePointerDown = (e: MouseEvent) => {
       if (
         modelPickerRef.current &&
@@ -171,11 +191,15 @@ export function ChatWorkspace({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowModelPicker(false);
+      if (e.key === 'Escape') {
+        setShowModelPicker(false);
+        modelTriggerRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.cancelAnimationFrame(focusTimer);
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
@@ -221,7 +245,28 @@ export function ChatWorkspace({
   );
 
   const processIncomingFiles = (files: File[]) => {
+    if (files.length === 0) return;
+    let nextCount = attachments.length;
+    let encounteredError: string | null = null;
+
     for (const file of files) {
+      if (nextCount >= MAX_ATTACHMENTS_PER_MESSAGE) {
+        encounteredError = wt('uploadMaxCountError', {
+          max: MAX_ATTACHMENTS_PER_MESSAGE,
+        });
+        break;
+      }
+
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        encounteredError = wt('uploadTooLargeError', {
+          name: file.name || 'file',
+          maxMb: MAX_ATTACHMENT_MB,
+        });
+        continue;
+      }
+
+      nextCount += 1;
+
       const isImage =
         file.type.startsWith('image/') ||
         /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(file.name);
@@ -235,17 +280,21 @@ export function ChatWorkspace({
             const previewUrl = rawPreviewUrl
               ? await compressImageDataUrl(rawPreviewUrl, file.type)
               : undefined;
-            setAttachments((prev) => [
-              ...prev,
-              {
-                id: createId('img'),
-                kind: 'image',
-                name: file.name || 'pasted-image.png',
-                mimeType: file.type,
-                sizeBytes: file.size,
-                previewUrl,
-              },
-            ]);
+            setAttachments((prev) =>
+              prev.length >= MAX_ATTACHMENTS_PER_MESSAGE
+                ? prev
+                : [
+                    ...prev,
+                    {
+                      id: createId('img'),
+                      kind: 'image',
+                      name: file.name || 'pasted-image.png',
+                      mimeType: file.type,
+                      sizeBytes: file.size,
+                      previewUrl,
+                    },
+                  ]
+            );
           })();
         };
         reader.readAsDataURL(file);
@@ -261,35 +310,45 @@ export function ChatWorkspace({
       if (isTextLike) {
         const reader = new FileReader();
         reader.onload = () => {
-          setAttachments((prev) => [
-            ...prev,
-            {
-              id: createId('file'),
-              kind: 'file',
-              name: file.name,
-              mimeType: file.type,
-              sizeBytes: file.size,
-              textContent:
-                typeof reader.result === 'string'
-                  ? reader.result.slice(0, 6000)
-                  : undefined,
-            },
-          ]);
+          setAttachments((prev) =>
+            prev.length >= MAX_ATTACHMENTS_PER_MESSAGE
+              ? prev
+              : [
+                  ...prev,
+                  {
+                    id: createId('file'),
+                    kind: 'file',
+                    name: file.name,
+                    mimeType: file.type,
+                    sizeBytes: file.size,
+                    textContent:
+                      typeof reader.result === 'string'
+                        ? reader.result.slice(0, 6000)
+                        : undefined,
+                  },
+                ]
+          );
         };
-        reader.readAsText(file);
+        reader.readAsText(file.slice(0, MAX_TEXT_READ_BYTES));
       } else {
-        setAttachments((prev) => [
-          ...prev,
-          {
-            id: createId('file'),
-            kind: 'file',
-            name: file.name,
-            mimeType: file.type,
-            sizeBytes: file.size,
-          },
-        ]);
+        setAttachments((prev) =>
+          prev.length >= MAX_ATTACHMENTS_PER_MESSAGE
+            ? prev
+            : [
+                ...prev,
+                {
+                  id: createId('file'),
+                  kind: 'file',
+                  name: file.name,
+                  mimeType: file.type,
+                  sizeBytes: file.size,
+                },
+              ]
+        );
       }
     }
+
+    setUploadError(encounteredError);
   };
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -351,6 +410,12 @@ export function ChatWorkspace({
 
   const handleAddLink = (e: React.FormEvent) => {
     e.preventDefault();
+    if (attachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+      setLinkError(
+        wt('uploadMaxCountError', { max: MAX_ATTACHMENTS_PER_MESSAGE })
+      );
+      return;
+    }
     const normalized = normalizeLinkUrl(linkDraft);
     if (!normalized.valid) {
       setLinkError(wt('invalidLinkError'));
@@ -367,12 +432,14 @@ export function ChatWorkspace({
     ]);
     setLinkDraft('');
     setLinkError('');
+    setUploadError(null);
     setShowLinkInput(false);
     setShowDropZone(false);
   };
 
   const removeAttachment = (id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
+    setUploadError(null);
   };
 
   const handleSend = (e?: React.FormEvent) => {
@@ -403,6 +470,7 @@ export function ChatWorkspace({
     onSendMessage(effectiveContent, attachments, compiledPrompt);
     setInputText('');
     setAttachments([]);
+    setUploadError(null);
     setShowLinkInput(false);
     setShowDropZone(false);
   };
@@ -436,7 +504,18 @@ export function ChatWorkspace({
       delete next[msgId];
       return next;
     });
-    onSubmitAssistantReply(msgId, draft);
+    const userMsg = chat.messages.find((m) => m.id === msgId);
+    const sentAtMs = userMsg ? Date.parse(userMsg.createdAt) : NaN;
+    const rawElapsed = Number.isFinite(sentAtMs)
+      ? Date.now() - sentAtMs
+      : undefined;
+    const durationMs =
+      typeof rawElapsed === 'number' &&
+      rawElapsed >= 0 &&
+      rawElapsed <= 30 * 60 * 1000
+        ? rawElapsed
+        : undefined;
+    onSubmitAssistantReply(msgId, draft, durationMs);
   };
 
   useEffect(() => {
@@ -484,7 +563,7 @@ export function ChatWorkspace({
         ...prev,
         [msgId]: elapsedMs,
       }));
-      onSubmitAssistantReply(msgId, result.output);
+      onSubmitAssistantReply(msgId, result.output, elapsedMs);
     } else if (result.error) {
       setAutoDispatchErrors((prev) => ({
         ...prev,
@@ -1242,6 +1321,24 @@ export function ChatWorkspace({
             </div>
           )}
 
+          {uploadError && (
+            <div
+              role="alert"
+              data-testid="chat-upload-error"
+              className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-700"
+            >
+              <span>{uploadError}</span>
+              <button
+                type="button"
+                onClick={() => setUploadError(null)}
+                aria-label="Dismiss upload error"
+                className="rounded p-0.5 text-red-500 hover:bg-red-100 hover:text-red-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Fig 2 Top Inline Attachment Chips */}
           {attachments.length > 0 && (
             <div className="px-4 pt-3 flex flex-wrap gap-2">
@@ -1383,12 +1480,19 @@ export function ChatWorkspace({
                 {/* Fig 2 Unified Model / Agent Pill + Upward Popover */}
                 <div ref={modelPickerRef} className="relative">
                   <button
+                    ref={modelTriggerRef}
                     type="button"
                     data-testid="composer-model-pill"
                     aria-haspopup="listbox"
                     aria-expanded={showModelPicker}
                     onClick={() => setShowModelPicker((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 hover:bg-slate-100/80 px-2.5 py-1 text-xs transition-colors max-w-full"
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setShowModelPicker(true);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 hover:bg-slate-100/80 px-2.5 py-1 text-xs transition-colors max-w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     <span
                       className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold shrink-0 ${badge.cls}`}
@@ -1421,14 +1525,57 @@ export function ChatWorkspace({
                         </span>
                       </span>
                     )}
-                    <ChevronDown className="h-3 w-3 text-slate-400 shrink-0" />
+                    <ChevronDown
+                      className={`h-3 w-3 text-slate-400 shrink-0 transition-transform ${
+                        showModelPicker ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
 
                   {showModelPicker && (
                     <div
+                      ref={modelMenuRef}
                       role="listbox"
+                      aria-label={wt('chatModelLabel')}
                       data-testid="composer-model-menu"
-                      className="absolute bottom-full left-0 mb-2 w-72 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white text-slate-900 shadow-lg p-1.5 z-50 space-y-1"
+                      onKeyDown={(e) => {
+                        const options = Array.from(
+                          modelMenuRef.current?.querySelectorAll<HTMLButtonElement>(
+                            '[role="option"]'
+                          ) ?? []
+                        );
+                        if (options.length === 0) return;
+                        const activeIdx = options.indexOf(
+                          document.activeElement as HTMLButtonElement
+                        );
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          const next =
+                            options[(activeIdx + 1) % options.length] ?? options[0];
+                          next.focus();
+                          next.scrollIntoView({ block: 'nearest' });
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          const prev =
+                            options[
+                              (activeIdx - 1 + options.length) % options.length
+                            ] ?? options[options.length - 1];
+                          prev.focus();
+                          prev.scrollIntoView({ block: 'nearest' });
+                        } else if (e.key === 'Home') {
+                          e.preventDefault();
+                          options[0].focus();
+                          options[0].scrollIntoView({ block: 'nearest' });
+                        } else if (e.key === 'End') {
+                          e.preventDefault();
+                          const last = options[options.length - 1];
+                          last.focus();
+                          last.scrollIntoView({ block: 'nearest' });
+                        } else if (e.key === 'Tab') {
+                          setShowModelPicker(false);
+                        }
+                      }}
+                      className="absolute bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-2rem)] max-h-[min(20rem,45vh)] overflow-y-auto rounded-xl border border-slate-200 bg-white text-slate-900 shadow-lg p-1.5 z-50 space-y-1"
                     >
                       {projectAgents &&
                       projectAgents.length > 0 &&
@@ -1448,11 +1595,12 @@ export function ChatWorkspace({
                                 onClick={() => {
                                   onSelectProjectAgent(agent.id);
                                   setShowModelPicker(false);
+                                  modelTriggerRef.current?.focus();
                                 }}
-                                className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                                className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   isSelected
                                     ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                                    : 'text-slate-800 hover:bg-slate-50'
+                                    : 'text-slate-800 hover:bg-slate-50 focus:bg-slate-50'
                                 }`}
                               >
                                 <span className="flex items-center gap-2 min-w-0">
@@ -1502,11 +1650,12 @@ export function ChatWorkspace({
                                         onClick={() => {
                                           onChangeProviderModel(plan.id, model.id);
                                           setShowModelPicker(false);
+                                          modelTriggerRef.current?.focus();
                                         }}
-                                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                           isSelected
                                             ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                                            : 'text-slate-800 hover:bg-slate-50'
+                                            : 'text-slate-800 hover:bg-slate-50 focus:bg-slate-50'
                                         }`}
                                       >
                                         <span className="truncate">{model.label}</span>

@@ -659,7 +659,7 @@ export function ChatWorkspace({
                             data-testid="chat-auto-dispatching-card"
                             className="relative mt-3 rounded-xl border border-blue-200/90 bg-white px-4 pt-4 pb-3 shadow-xs space-y-3"
                           >
-                            <span className="absolute -top-2.5 left-3.5 inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-100 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 shadow-2xs">
+                            <span className="absolute -top-2.5 left-3.5 z-10 inline-flex items-center gap-1 rounded-full border border-blue-700 bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
                               <Play className="h-2.5 w-2.5 fill-current" />
                               <span>{wt('cardBadgeAction')}</span>
                             </span>
@@ -734,7 +734,7 @@ export function ChatWorkspace({
                           data-testid="chat-manual-backup-card"
                           className="relative mt-3 rounded-xl border border-amber-200/90 bg-white px-4 pt-4 pb-3 shadow-xs space-y-3"
                         >
-                          <span className="absolute -top-2.5 left-3.5 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 shadow-2xs">
+                          <span className="absolute -top-2.5 left-3.5 z-10 inline-flex items-center gap-1 rounded-full border border-amber-700 bg-amber-600 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
                             <MessageCircleQuestion className="h-3 w-3" />
                             <span>{wt('cardBadgeRequestYou')}</span>
                           </span>
@@ -940,10 +940,10 @@ export function ChatWorkspace({
               >
                 <span
                   data-testid="chat-card-stage-badge"
-                  className={`absolute -top-2.5 left-3.5 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold shadow-2xs ${
+                  className={`absolute -top-2.5 left-3.5 z-10 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs ${
                     isRequestYou
-                      ? 'border-violet-200 bg-violet-100 text-violet-800'
-                      : 'border-emerald-200 bg-emerald-100 text-emerald-700'
+                      ? 'border-violet-700 bg-violet-600'
+                      : 'border-emerald-700 bg-emerald-600'
                   }`}
                 >
                   {isRequestYou ? (

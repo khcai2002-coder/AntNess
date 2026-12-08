@@ -666,7 +666,7 @@ export function ChatWorkspace({
       </div>
 
       {/* Fig 2 Bottom Multimodal Composer (Embedded Model Pill + Drag-Drop Zone) */}
-      <div className="sticky bottom-3 mt-auto space-y-2">
+      <div className="sticky bottom-3 z-20 mt-auto space-y-2">
         {/* Skills & Connectors Popover Drawer */}
         {showContextDrawer && (
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-md grid grid-cols-1 md:grid-cols-2 gap-4">

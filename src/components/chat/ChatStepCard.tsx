@@ -139,7 +139,7 @@ export function ChatStepCard({
           isDispatching ? (
             <article
               data-testid="chat-auto-dispatching-card"
-              className="relative mt-3 rounded-xl border border-blue-400/50 bg-white px-4 pt-4 pb-3 shadow-xs space-y-3"
+              className="relative isolate mt-3 rounded-xl border border-blue-400/50 bg-white px-4 pt-4 pb-3 shadow-xs space-y-3"
             >
               <span className="absolute -top-2.5 left-3.5 z-10 inline-flex items-center gap-1 rounded-full border border-blue-700 bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
                 <Play className="h-2.5 w-2.5 fill-current" />
@@ -223,7 +223,7 @@ export function ChatStepCard({
           ) : (
             <article
               data-testid="chat-manual-backup-card"
-              className="relative mt-3 rounded-xl border border-amber-400/50 bg-white px-4 pt-4 pb-3 shadow-xs space-y-3"
+              className="relative isolate mt-3 rounded-xl border border-amber-400/50 bg-white px-4 pt-4 pb-3 shadow-xs space-y-3"
             >
               <span className="absolute -top-2.5 left-3.5 z-10 inline-flex items-center gap-1 rounded-full border border-amber-700 bg-amber-600 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
                 <MessageCircleQuestion className="h-3 w-3" />
@@ -397,7 +397,7 @@ export function ChatStepCard({
     <article
       data-testid="chat-assistant-card"
       data-card-stage={stage}
-      className={`relative mt-3 rounded-xl border bg-white px-4 pt-4 pb-3 shadow-xs space-y-2.5 ${
+      className={`relative isolate mt-3 rounded-xl border bg-white px-4 pt-4 pb-3 shadow-xs space-y-2.5 ${
         isRequestYou ? 'border-violet-400/50' : 'border-slate-200'
       }`}
     >

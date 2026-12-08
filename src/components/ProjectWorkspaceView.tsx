@@ -42,8 +42,10 @@ import type {
 } from '../types/harness';
 import { ReviewBoardWorkspace } from './ReviewBoardWorkspace';
 import { WorkflowStatusBadge } from './WorkflowStatusBadge';
-import { MarkdownOutput } from './MarkdownOutput';
 
+const MarkdownOutput = lazy(() =>
+  import('./MarkdownOutput').then((m) => ({ default: m.MarkdownOutput }))
+);
 const HarnessStudio = lazy(() =>
   import('./HarnessStudio').then((m) => ({ default: m.HarnessStudio }))
 );
@@ -836,7 +838,15 @@ export const ProjectWorkspaceView = memo(function ProjectWorkspaceView({
                       </div>
                     </div>
                     <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 max-h-48 overflow-y-auto text-xs">
-                      <MarkdownOutput content={art.content} />
+                      <Suspense
+                        fallback={
+                          <pre className="whitespace-pre-wrap font-mono text-slate-600">
+                            {art.content}
+                          </pre>
+                        }
+                      >
+                        <MarkdownOutput content={art.content} />
+                      </Suspense>
                     </div>
                   </div>
                 ))}

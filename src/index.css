@@ -6,11 +6,146 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+:root {
+  --surface-canvas-light: #f8fafc;
+  --surface-canvas-dark: #0b0f19;
+  --surface-card-light: #ffffff;
+  --surface-card-dark: #131926;
+  --surface-subtle-light: #f1f5f9;
+  --surface-subtle-dark: #1b2335;
+  --border-faint-light: #f1f5f9;
+  --border-faint-dark: #1e283c;
+  --border-subtle-light: #e2e8f0;
+  --border-subtle-dark: #28334a;
+  --border-strong-light: #cbd5e1;
+  --border-strong-dark: #384766;
+  --text-primary-light: #0f172a;
+  --text-primary-dark: #f1f5f9;
+  --text-secondary-light: #1e293b;
+  --text-secondary-dark: #e2e8f0;
+  --text-body-light: #334155;
+  --text-body-dark: #cbd5e1;
+  --text-muted-light: #475569;
+  --text-muted-dark: #94a3b8;
+  --text-subtle-light: #64748b;
+  --text-subtle-dark: #8696ad;
+  --accent-brand-light: #4f46e5;
+  --accent-brand-dark: #818cf8;
+  --scrollbar-track-light: #f1f5f9;
+  --scrollbar-track-dark: #111827;
+  --scrollbar-thumb-light: #94a3b8;
+  --scrollbar-thumb-dark: #475569;
+
+  --surface-canvas: var(--surface-canvas-light);
+  --surface-card: var(--surface-card-light);
+  --surface-subtle: var(--surface-subtle-light);
+  --border-faint: var(--border-faint-light);
+  --border-subtle: var(--border-subtle-light);
+  --border-strong: var(--border-strong-light);
+  --text-primary: var(--text-primary-light);
+  --text-secondary: var(--text-secondary-light);
+  --text-body: var(--text-body-light);
+  --text-muted: var(--text-muted-light);
+  --text-subtle: var(--text-subtle-light);
+  --accent-brand: var(--accent-brand-light);
+  --scrollbar-track: var(--scrollbar-track-light);
+  --scrollbar-thumb: var(--scrollbar-thumb-light);
+  --dots-color: rgba(148, 163, 184, 0.34);
+
+  @media (prefers-color-scheme: dark) {
+    --surface-canvas: var(--surface-canvas-dark);
+    --surface-card: var(--surface-card-dark);
+    --surface-subtle: var(--surface-subtle-dark);
+    --border-faint: var(--border-faint-dark);
+    --border-subtle: var(--border-subtle-dark);
+    --border-strong: var(--border-strong-dark);
+    --text-primary: var(--text-primary-dark);
+    --text-secondary: var(--text-secondary-dark);
+    --text-body: var(--text-body-dark);
+    --text-muted: var(--text-muted-dark);
+    --text-subtle: var(--text-subtle-dark);
+    --accent-brand: var(--accent-brand-dark);
+    --scrollbar-track: var(--scrollbar-track-dark);
+    --scrollbar-thumb: var(--scrollbar-thumb-dark);
+    --dots-color: rgba(148, 163, 184, 0.18);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --surface-canvas: var(--surface-canvas-dark);
+    --surface-card: var(--surface-card-dark);
+    --surface-subtle: var(--surface-subtle-dark);
+    --border-faint: var(--border-faint-dark);
+    --border-subtle: var(--border-subtle-dark);
+    --border-strong: var(--border-strong-dark);
+    --text-primary: var(--text-primary-dark);
+    --text-secondary: var(--text-secondary-dark);
+    --text-body: var(--text-body-dark);
+    --text-muted: var(--text-muted-dark);
+    --text-subtle: var(--text-subtle-dark);
+    --accent-brand: var(--accent-brand-dark);
+    --scrollbar-track: var(--scrollbar-track-dark);
+    --scrollbar-thumb: var(--scrollbar-thumb-dark);
+    --dots-color: rgba(148, 163, 184, 0.18);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --surface-canvas: var(--surface-canvas-light);
+    --surface-card: var(--surface-card-light);
+    --surface-subtle: var(--surface-subtle-light);
+    --border-faint: var(--border-faint-light);
+    --border-subtle: var(--border-subtle-light);
+    --border-strong: var(--border-strong-light);
+    --text-primary: var(--text-primary-light);
+    --text-secondary: var(--text-secondary-light);
+    --text-body: var(--text-body-light);
+    --text-muted: var(--text-muted-light);
+    --text-subtle: var(--text-subtle-light);
+    --accent-brand: var(--accent-brand-light);
+    --scrollbar-track: var(--scrollbar-track-light);
+    --scrollbar-thumb: var(--scrollbar-thumb-light);
+    --dots-color: rgba(148, 163, 184, 0.34);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --surface-canvas: light-dark(var(--surface-canvas-light), var(--surface-canvas-dark));
+    --surface-card: light-dark(var(--surface-card-light), var(--surface-card-dark));
+    --surface-subtle: light-dark(var(--surface-subtle-light), var(--surface-subtle-dark));
+    --border-faint: light-dark(var(--border-faint-light), var(--border-faint-dark));
+    --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+    --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
+    --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+    --text-body: light-dark(var(--text-body-light), var(--text-body-dark));
+    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+    --text-subtle: light-dark(var(--text-subtle-light), var(--text-subtle-dark));
+    --accent-brand: light-dark(var(--accent-brand-light), var(--accent-brand-dark));
+    --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+    --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+  }
+
+  color-scheme: light dark;
+  accent-color: var(--accent-brand);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: var(--text-primary);
+    background-color: var(--surface-canvas);
+  }
+
+  body {
+    color: var(--text-primary);
+    background-color: var(--surface-canvas);
+  }
+
+  pre,
+  .workflow-dots-dark {
+    color-scheme: dark;
+    accent-color: var(--accent-brand);
   }
 
   h1, h2, h3, h4 {
@@ -25,6 +160,60 @@
   }
 }
 
+/* Adapt neutral surface, border, and typography tokens smoothly across light and dark schemes
+   while keeping .text-white and dedicated dark canvases (.workflow-dots-dark, pre) intact. */
+@layer utilities {
+  .bg-white:not(.workflow-dots-dark *) {
+    background-color: var(--surface-card);
+  }
+  .bg-slate-50:not(.workflow-dots-dark *),
+  .bg-slate-50\/40:not(.workflow-dots-dark *),
+  .bg-slate-50\/50:not(.workflow-dots-dark *),
+  .bg-slate-50\/70:not(.workflow-dots-dark *),
+  .bg-slate-50\/90:not(.workflow-dots-dark *) {
+    background-color: var(--surface-canvas);
+  }
+  .bg-slate-100:not(.workflow-dots-dark *) {
+    background-color: var(--surface-subtle);
+  }
+  .border-slate-100:not(.workflow-dots-dark *) {
+    border-color: var(--border-faint);
+  }
+  .border-slate-200:not(.workflow-dots-dark *),
+  .border-slate-200\/80:not(.workflow-dots-dark *),
+  .border-slate-200\/70:not(.workflow-dots-dark *) {
+    border-color: var(--border-subtle);
+  }
+  .border-slate-300:not(.workflow-dots-dark *) {
+    border-color: var(--border-strong);
+  }
+  .text-slate-900:not(.workflow-dots-dark *) {
+    color: var(--text-primary);
+  }
+  .text-slate-800:not(.workflow-dots-dark *) {
+    color: var(--text-secondary);
+  }
+  .text-slate-700:not(.workflow-dots-dark *:not(pre)) {
+    color: var(--text-body);
+  }
+  .text-slate-600:not(.workflow-dots-dark *) {
+    color: var(--text-muted);
+  }
+  .text-slate-500:not(.workflow-dots-dark *) {
+    color: var(--text-subtle);
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .bg-slate-900.text-white:not(pre) {
+  background-color: #4f46e5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .bg-slate-900.text-white:not(pre) {
+    background-color: #4f46e5;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -36,8 +225,8 @@
 }
 
 .workflow-dots-light {
-  background-color: #f8fafc;
-  background-image: radial-gradient(rgba(148, 163, 184, 0.34) 1px, transparent 1px);
+  background-color: var(--surface-canvas);
+  background-image: radial-gradient(var(--dots-color) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 
